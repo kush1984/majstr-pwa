@@ -1,4 +1,5 @@
 import { useRef, useState, type ChangeEvent } from 'react';
+import { PLAN_LIMITS_KEY } from '@/features/plan/usePlanLimits.ts';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
@@ -233,6 +234,8 @@ export function TransferPage() {
       void qc.invalidateQueries({ queryKey: ['clients'] });
       void qc.invalidateQueries({ queryKey: CATALOG_KEY });
       void qc.invalidateQueries({ queryKey: ME_QUERY_KEY }); // his trades may have grown
+      // A moved-in object takes a FREE slot while one is free (V230), so «ви створили N» moves too.
+      void qc.invalidateQueries({ queryKey: PLAN_LIMITS_KEY });
       setResult(res);
       setStep('done');
     } catch (err) {

@@ -49,7 +49,10 @@ describe('public/_headers', () => {
   it('is enforced by the end of November: report-only is a stage, not a resting place', () => {
     // Failing here means: read the reports in Sentry, add any missing origin, rename the header to
     // Content-Security-Policy, and delete this test. Move the date only with a reason written next to it.
-    const deadline = new Date('2026-11-30T00:00:00Z');
+    // Moved from 2026-11-30 (owner, 2026-11-30): Cloudflare Web Analytics still injects its beacon on
+    // majstr.pro and the owner is not switching it off yet — enforcing now would block it on every visit.
+    // Switch the beacon off in the Cloudflare dashboard first, then enforce.
+    const deadline = new Date('2026-12-31T00:00:00Z');
     if (Date.now() > deadline.getTime()) {
       expect(headers).not.toContain('Content-Security-Policy-Report-Only');
     }

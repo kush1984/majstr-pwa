@@ -18,6 +18,14 @@ would do. The owner has caught each of these by eye — they are cheaper to catc
 4. **Read every screenshot.** Then look again after one real interaction (pick, add, close) —
    most problems show up in the second state, not the first.
 
+**Three widths, three states (owner, 2026-11-30).** The owner works on a PC too, at Windows 125 %
+(~1536 px viewport). Before any commit that touches a screen, photograph it at **375 px (touch)**,
+**1536 px and 1920 px (mouse)** — and in each: as it opens, with a row or cell **open for editing**
+(the desktop shows the «Enter — зберегти» hint there, the phone a keyboard bar), and **scrolled to the
+bottom** (the «＋» must not sit on the last row's price or «⋯»). His screenshot of the catalog caught all
+three at once: the hint under the comment line, the (i) dropped below the price, the «＋» on the prices.
+While Gradle runs Vite is slow — give `page.goto` a long timeout and wait for a row's text.
+
 If a screenshot shows something else entirely (a consent sheet, «Каталог оновлено», the splash),
 the mock is incomplete — fix the mock, do not skip the look.
 

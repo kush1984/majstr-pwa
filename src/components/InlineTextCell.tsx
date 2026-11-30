@@ -204,7 +204,10 @@ export function InlineTextCell({
         />
       </span>
       {fine ? (
-        <InlineKeyHint />
+        // pb-2: the line under a name (the catalog comment, the estimate quantity) is pulled up 8 px
+        // under the closed cell's padding; without room of its own the hint sat under that line, text on
+        // text (owner's screenshot, 2026-11-30).
+        <InlineKeyHint className="mt-1 block pb-2 text-[11px] leading-tight text-faint" />
       ) : (
         <InlineKeyboardBar
           actions={[

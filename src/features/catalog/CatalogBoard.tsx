@@ -196,17 +196,29 @@ function ItemRow({
     return (
       <div className="flex items-stretch gap-1 first:rounded-t-xl last:rounded-b-xl has-[[data-inline-editing]]:bg-row-editing">
         <div className="flex min-w-0 flex-1 items-start gap-1 py-1 pl-2">
-          <span className="min-w-0 flex-1">
+          <span className="group/name min-w-0 flex-1">
             <InlineTextCell
               value={item.name}
               ariaLabel={`${t('estimate.inline.name')}, ${item.name}`}
               className="text-sm font-medium text-primary"
               onCommit={(name) => onInline(item, { name }, 'name')}
             />
+            {/* Hidden while the name is open: pulled up under the closed cell's padding, it sat under
+                the open field's frame on a phone (2026-11-30). The (i) beside the name still holds it. */}
             {subline !== '' && (
-              <span className="-mt-2 block truncate px-1 pb-1.5 text-[11px] leading-tight text-muted">{subline}</span>
+              <span className="-mt-2 block truncate px-1 pb-1.5 text-[11px] leading-tight text-muted group-has-[[data-inline-editing]]/name:hidden">
+                {subline}
+              </span>
             )}
           </span>
+          {/* The comment's (i) right after the name, as tall as «⋯» — the estimate's inline row does the
+              same. Beside the row it was centred on the row's height, so an open (taller) cell dropped it
+              under the price, and it pushed the price column out of line with rows that have none. */}
+          {subline !== '' && (
+            <span className="flex min-h-[44px] flex-shrink-0 items-center">
+              <LineNote item={item} />
+            </span>
+          )}
           {item.unit === 'PERCENT' ? (
             // A «%» position has no price — the percentage and its base are set in the estimate.
             <span className="flex-shrink-0 whitespace-nowrap px-1 text-sm font-semibold text-muted">%</span>
@@ -235,7 +247,6 @@ function ItemRow({
             ⋯
           </button>
         </div>
-        <LineNote item={item} />
       </div>
     );
   }

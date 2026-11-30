@@ -373,8 +373,9 @@ one-line summary — keep the item in the file as a record.
   journey checks). A PWA-side option would be seeding a user via a test-only
   endpoint, but that's also a backend change.
 
-### Cloudflare Web Analytics beacon vs the CSP — decide before 2026-11-30
-- **Status:** OPEN
+### Cloudflare Web Analytics beacon vs the CSP — decide before 2026-12-31
+- **Status:** OPEN — 2026-11-30: the owner keeps the beacon for now; the `cspHeaders.test.ts` deadline moved
+  to 2026-12-31 with the reason beside it. Order stays: beacon off in Cloudflare, then enforce the CSP.
 - **Since:** 2026-11-02 (first CSP report in Sentry: JAVASCRIPT-REACT-B)
 - **Context:** Cloudflare injects `static.cloudflareinsights.com/beacon.min.js` at the edge
   (Web Analytics, automatic setup). Our policy does not list it, so every page load reports a

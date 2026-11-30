@@ -119,8 +119,11 @@ export function AppLayout({ children }: { children?: ReactNode }) {
           above it, ending 136 px up. At pb-24 the page's last card ran underneath it — which is
           how the messages block ended up with an orange «+» sitting on its face. The padding is
           what makes the button float over empty space instead of over content.
+          On a desktop the button is at the right edge (right-8 bottom-8, 56 px): lg:pr-24 keeps every
+          row's price and «⋯» left of it, lg:pb-28 lets the last row scroll clear of it — at lg:pb-10 /
+          lg:pr-8 the «＋» sat on the catalog's prices (owner's screenshot, 2026-11-30).
         */}
-        <main className="mx-auto w-full max-w-app px-4 pb-36 pt-4 sm:px-6 lg:px-8 lg:pb-10 lg:pt-8">
+        <main className="mx-auto w-full max-w-app px-4 pb-36 pt-4 sm:px-6 lg:pb-28 lg:pl-8 lg:pr-24 lg:pt-8">
           <div className="mb-3 flex justify-end lg:mb-4">
             <NotificationBell />
           </div>
