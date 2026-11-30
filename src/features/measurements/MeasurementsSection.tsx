@@ -18,6 +18,7 @@ import { toAppError } from '@/api/errors.ts';
 import { useMe } from '@/features/auth/useMe.ts';
 import { TEMP_FREE_GETS_MEASUREMENTS_AND_ECONOMY } from '@/features/plan/tempFreeUnlocks.ts';
 import { MeasurementItemForm } from './MeasurementItemForm.tsx';
+import { isToMeasure, missingHeight } from './pendingHeight.ts';
 import { SketchReviewSheet } from './SketchReviewSheet.tsx';
 import { ProjectImportSheet } from './ProjectImportSheet.tsx';
 import { ElectricalPlanSheet } from './ElectricalPlanSheet.tsx';
@@ -66,7 +67,8 @@ const roomPrimaryArea = (room: { areaTotal: number; items: MeasurementItem[] }):
 
 /** «Підлога 26,5 · Стіни 61,2» when the room holds a package; null for a plain room. */
 const roomAreaBreakdown = (room: { items: MeasurementItem[] }): string | null => {
-  const m2 = room.items.filter((i) => i.unit === 'M2');
+  // An element still to measure (a wall with no height yet) has no figure to show — its row says so.
+  const m2 = room.items.filter((i) => i.unit === 'M2' && !isToMeasure(i));
   const hasFloor = m2.some((i) => i.name.trim().toLowerCase() === 'підлога');
   if (!hasFloor || m2.length < 2) return null;
   return m2.map((i) => `${i.name} ${fmtNum(i.result)}`).join(' · ');
@@ -448,9 +450,17 @@ export function MeasurementsSection({ objectId, readOnly = false }: { objectId: 
                             className="min-w-0 flex-1 text-left">
                             <span className="block truncate text-sm text-primary">{item.name}</span>
                           </button>
-                          <span className="whitespace-nowrap text-sm font-semibold text-primary">
-                            {fmtNum(item.result)} {t(`units.${item.unit}`)}
-                          </span>
+                          {/* A wall the sketch gave no height (result 0): said, not «0 м²» — and a tap
+                              on the row opens it to type the height. */}
+                          {isToMeasure(item) ? (
+                            <span className="whitespace-nowrap rounded-full bg-amber-soft px-2 py-0.5 text-xs font-semibold text-amber">
+                              {t(missingHeight(item) ? 'measure.needsHeight' : 'measure.needsSizes')}
+                            </span>
+                          ) : (
+                            <span className="whitespace-nowrap text-sm font-semibold text-primary">
+                              {fmtNum(item.result)} {t(`units.${item.unit}`)}
+                            </span>
+                          )}
                           <button type="button" aria-label={t('common.delete')} className="text-muted"
                             onClick={() => setRemovingItem({ roomId: room.id, item })}>🗑</button>
                         </div>

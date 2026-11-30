@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { Modal } from '@/components/Modal.tsx';
@@ -16,12 +16,15 @@ import { sketchImportApi } from '@/api/sketchImport.ts';
 import { photosApi } from '@/api/photos.ts';
 import { MeasurementItemForm } from './MeasurementItemForm.tsx';
 import { MEASUREMENTS_KEY } from './useMeasurements.ts';
+import { missingHeight, withHeight } from './pendingHeight.ts';
 import type {
   Confidence,
   MeasurementItem,
   MeasurementItemRequest,
   SketchParseResponse,
+  SurfacePayload,
 } from '@/api/types.ts';
+import { numOf } from '@/lib/shapes.ts';
 
 const MAX_BYTES = 10 * 1024 * 1024;
 /** Matches the server's cap. A flat rarely needs more, and a bigger batch reads worse, not better. */
@@ -223,6 +226,25 @@ export function SketchReviewSheet({
   const renameRoom = (roomKey: number, name: string) =>
     setRooms((prev) => prev.map((r) => (r.key === roomKey ? { ...r, name } : r)));
 
+  /**
+   * One height for every wall of the room the sketch gave a length but no height (owner,
+   * 2026-11-30): typed once, each such wall gets it and its area. A new key remounts the wall's
+   * editor, which reads its fields from `initial` only once.
+   */
+  const applyRoomHeight = (roomKey: number, raw: string) => {
+    const height = numOf(raw);
+    if (!(height > 0)) return;
+    setRooms((prev) => prev.map((room) => room.key !== roomKey ? room : {
+      ...room,
+      items: room.items.map((it) => !missingHeight(it.initial) ? it : {
+        ...it,
+        key: keySeq.current++,
+        req: null,
+        initial: { ...it.initial, payload: withHeight(it.initial.payload as SurfacePayload, height) },
+      }),
+    }));
+  };
+
   const roomsWithItems = rooms.filter((r) => r.items.length > 0);
   const totalItems = roomsWithItems.reduce((s, r) => s + r.items.length, 0);
   const invalidCount = roomsWithItems.reduce(
@@ -362,6 +384,9 @@ export function SketchReviewSheet({
                       <button type="button" aria-label={t('sketch.deleteRoom')} className="px-1 text-muted"
                         onClick={() => removeRoom(room.key)}>🗑</button>
                     </div>
+                    {room.items.some((it) => missingHeight(it.initial)) && (
+                      <RoomHeightField unit={unit} onApply={(v) => applyRoomHeight(room.key, v)} />
+                    )}
                     <div className="space-y-3">
                       {room.items.map((item) => (
                         <SketchReviewItem
@@ -430,6 +455,8 @@ function SketchReviewItem({
 }) {
   const { t } = useTranslation();
   const flagged = item.confidence !== 'high';
+  // Decided once, from what the sketch gave: a wall without its height may be saved as it is.
+  const [pending] = useState(() => missingHeight(item.initial));
   const onLive = useCallback(
     (req: MeasurementItemRequest | null) => onChange(roomKey, item.key, req),
     [onChange, roomKey, item.key],
@@ -451,9 +478,41 @@ function SketchReviewItem({
         initial={item.initial}
         hostUnit={item.initial.type === 'SURFACE' ? hostUnit : undefined}
         onLiveChange={onLive}
+        allowPending={pending}
         onSave={() => {}}
         onCancel={() => {}}
       />
+    </div>
+  );
+}
+
+/**
+ * «Висота стін» for a room whose walls came without one. Applied on «Підставити» or Enter, in the
+ * sheet's unit (the same unit as the lengths). Left empty, the walls are saved with their lengths
+ * and wait for a height in «Заміри».
+ */
+function RoomHeightField({ unit, onApply }: { unit: LengthUnit; onApply: (value: string) => void }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [value, setValue] = useState('');
+  return (
+    <div className="mb-3 rounded-xl border border-amber-400 bg-amber-soft p-3">
+      <p className="mb-2 text-xs text-primary">{t('sketch.noHeightHint')}</p>
+      {/* The label over the field, the field and its button on one row: side by side with the label
+          the field slid under the button at 375 px. */}
+      <label htmlFor={id} className="mb-1 block text-sm font-semibold text-primary">
+        {t('sketch.wallHeight')}, {t(`lengthUnit.${unit}`)}
+      </label>
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <Input id={id} inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') onApply(value); }} />
+        </div>
+        <Button type="button" variant="secondary" className="flex-shrink-0"
+          disabled={!(numOf(value) > 0)} onClick={() => onApply(value)}>
+          {t('sketch.applyHeight')}
+        </Button>
+      </div>
     </div>
   );
 }

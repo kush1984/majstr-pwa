@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn.ts';
 import { ShapeDiagram } from '@/components/ShapeDiagram.tsx';
+import { PolySidesInput } from '@/components/PolySidesInput.tsx';
 import {
   SHAPE_KEYS,
   buildPlane,
@@ -9,6 +10,7 @@ import {
   defaultMode,
   modesOf,
   planeAreaM2,
+  polyOutline,
   toPlane,
   variantOf,
   type LengthUnit,
@@ -40,7 +42,7 @@ export function ShapeInput({
   const { t } = useTranslation();
   const variant = variantOf(draft.shape, draft.mode);
   const built = buildPlane(toPlane(draft));
-  const outline = buildPlaneOutline(draft.shape, draft.mode);
+  const outline = draft.shape === 'poly' ? polyOutline(draft) : buildPlaneOutline(draft.shape, draft.mode);
   const modes = modesOf(draft.shape);
   const areaM2 = planeAreaM2(toPlane(draft), unit);
 
@@ -107,7 +109,10 @@ export function ShapeInput({
         </div>
       )}
 
-      <p className="text-xs text-muted">{t(`shape.${draft.shape}.${draft.mode}.hint`)}</p>
+      {/* A contour's mode is its walk, not a variant — its hint is one key. */}
+      <p className="text-xs text-muted">
+        {t(draft.shape === 'poly' ? 'shape.poly.hint' : `shape.${draft.shape}.${draft.mode}.hint`)}
+      </p>
 
       {/* An imported «direct area» is a single number — offer the one-tap way to make it
           a real editable figure instead of leaving the master to hunt through the chips. */}
@@ -120,6 +125,9 @@ export function ShapeInput({
 
       {/* Fields before the drawing: on a phone the drawing pushed them below the fold, and the
           letter badge already ties each one to its side. */}
+      {draft.shape === 'poly' ? (
+        <PolySidesInput draft={draft} unit={unit} onChange={onChange} />
+      ) : (
       <div className="grid grid-cols-2 gap-2">
         {variant.fields.map((f) => (
           <label key={f.key} className="block">
@@ -150,11 +158,17 @@ export function ShapeInput({
           </label>
         ))}
       </div>
+      )}
 
       {built.warnKey && (
         <div className="rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">
-          {t(built.warnKey)}
+          {t(built.warnKey, { gap: fmtLen(built.gap), unit: t(`lengthUnit.${unit}`) })}
         </div>
+      )}
+      {built.ok && built.perimeter != null && (
+        <p className="text-xs text-muted">
+          {t('shape.poly.perimeter', { value: fmtLen(built.perimeter), unit: t(`lengthUnit.${unit}`) })}
+        </p>
       )}
       {built.noteKey && <p className="text-xs text-muted">{t(built.noteKey)}</p>}
 
@@ -176,4 +190,9 @@ export function ShapeInput({
       </div>
     </div>
   );
+}
+
+/** A length in the entered unit, as people write it: «0,5», «12,35». */
+function fmtLen(n: number | undefined): string {
+  return n == null ? '' : String(Math.round(n * 100) / 100).replace('.', ',');
 }

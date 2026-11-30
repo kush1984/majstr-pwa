@@ -94,10 +94,11 @@ describe('prefetchForOffline', () => {
     expect(qc.getQueryData([...ESTIMATE_TEMPLATE_KEY, 't1'])).toBeTruthy();
   });
 
-  it('skips PRO-only measurements on FREE (would just 403)', async () => {
+  it('prefetches measurements on FREE too while they are open to FREE (TEMP_FREE_GETS_MEASUREMENTS_AND_ECONOMY)', async () => {
     const qc = client();
     await prefetchForOffline(qc, { isPro: false });
-    expect(measurementsApi.tree).not.toHaveBeenCalled();
+    expect(measurementsApi.tree).toHaveBeenCalledWith('p1');
+    expect(qc.getQueryData(MEASUREMENTS_KEY('p1'))).toBeTruthy();
   });
 
   it('still prefetches economy() on FREE — panels + payments are FREE-visible now', async () => {

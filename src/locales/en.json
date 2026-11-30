@@ -1746,6 +1746,8 @@
     "tabRegions": "By oblast"
   },
   "measure": {
+    "needsHeight": "add the height",
+    "needsSizes": "add the sizes",
     "proTitle": "Object measurements — in PRO",
     "proPitch": "Measure the object once by room (surfaces, partitions, reveals) — then pull ready metrics into the estimate with checkboxes, no re-measuring.",
     "proHint": "Available on the PRO plan",
@@ -1839,6 +1841,9 @@
     "photoSaved": "Saved",
     "printedPlanOnly": "This looks like a printed plan or a floor-plan passport. For now we only read hand-drawn sketches — photograph your sketch with its sizes, or add the room by hand.",
     "otherPhoto": "Another photo",
+    "noHeightHint": "The sketch has no height. Type it once — every wall of the room gets it. Or later: the walls are saved with their lengths.",
+    "wallHeight": "Wall height",
+    "applyHeight": "Apply",
     "addRoomManually": "Add the room by hand"
   },
   "shape": {
@@ -1856,7 +1861,8 @@
       "triImpossible": "Such a triangle is impossible — check the sides",
       "cutTopLonger": "The top side is longer than the bottom",
       "cutRightLonger": "The right side is longer than the left",
-      "cutTooBig": "The cut is bigger than the gabarit — check a and b"
+      "cutTooBig": "The cut is bigger than the gabarit — check a and b",
+      "polyOpen": "The outline is {{gap}} {{unit}} short of closing — check the lengths and arrows."
     },
     "note": {
       "trapIsRect": "The sides are equal — this is a rectangle."
@@ -1965,6 +1971,22 @@
           "a": "Cut width (a)",
           "b": "Cut depth (b)"
         }
+      }
+    },
+    "poly": {
+      "name": "Outline by sides",
+      "hint": "Walk the room with a tape: for each side, the arrow it runs on the sketch and its length. Right-angle corners.",
+      "formula": "Area by outline",
+      "perimeter": "Perimeter {{value}} {{unit}} — for skirting, profile",
+      "addSide": "+ Side",
+      "sideDir": "Direction of side {{n}}",
+      "sideLen": "Length of side {{n}}",
+      "removeSide": "Remove side {{n}}",
+      "dir": {
+        "U": "Up",
+        "R": "Right",
+        "D": "Down",
+        "L": "Left"
       }
     }
   },

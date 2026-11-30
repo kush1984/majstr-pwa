@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { isToMeasure, missingHeight } from './pendingHeight.ts';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/Button.tsx';
 import { Spinner } from '@/components/Spinner.tsx';
@@ -82,17 +83,30 @@ export function MeasurementPicker({
             <div key={room.id}>
               <div className="mb-1 text-xs font-bold text-primary">{room.name}</div>
               <div className="space-y-1">
-                {room.items.map((item) => (
-                  <label key={item.id}
-                    className="flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2">
-                    <input type="checkbox" checked={checked.has(item.id)} onChange={() => toggle(item.id)}
-                      className="h-4 w-4 rounded border-border text-brand focus:ring-brand-200" />
-                    <span className="min-w-0 flex-1 truncate text-sm text-primary">{item.name}</span>
-                    <span className="whitespace-nowrap text-sm font-semibold text-primary">
-                      {fmtNum(item.result)} {unitLabel}
-                    </span>
-                  </label>
-                ))}
+                {room.items.map((item) => {
+                  // Not measured yet (a wall with no height): shown so he knows it is there, but not
+                  // pickable — a 0 would slip into the line as if it were a size.
+                  const pending = isToMeasure(item);
+                  return (
+                    <label key={item.id}
+                      className={cn('flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2',
+                        pending && 'opacity-60')}>
+                      <input type="checkbox" checked={checked.has(item.id)} disabled={pending}
+                        onChange={() => toggle(item.id)}
+                        className="h-4 w-4 rounded border-border text-brand focus:ring-brand-200" />
+                      <span className="min-w-0 flex-1 truncate text-sm text-primary">{item.name}</span>
+                      {pending ? (
+                        <span className="whitespace-nowrap text-xs font-semibold text-amber">
+                          {t(missingHeight(item) ? 'measure.needsHeight' : 'measure.needsSizes')}
+                        </span>
+                      ) : (
+                        <span className="whitespace-nowrap text-sm font-semibold text-primary">
+                          {fmtNum(item.result)} {unitLabel}
+                        </span>
+                      )}
+                    </label>
+                  );
+                })}
               </div>
             </div>
           ))}

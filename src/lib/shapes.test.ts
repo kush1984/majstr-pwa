@@ -230,3 +230,40 @@ describe('drafts', () => {
     });
   });
 });
+
+describe('poly — a contour walked side by side (mirrors Shapes.poly)', () => {
+  const poly = (mode: string, sides: number[]) => ({
+    shape: 'poly' as const, mode, values: Object.fromEntries(sides.map((v, i) => [`s${i + 1}`, v])),
+  });
+
+  it('walks the sides and shoelaces the area — the server test\'s 11 m²', () => {
+    const b = buildPlane(poly('RDLDLU', [4, 2, 1, 1, 3, 3]));
+    expect(b.ok).toBe(true);
+    expect(b.area).toBeCloseTo(11, 6);
+    expect(b.perimeter).toBe(14);
+    expect(b.edges).toHaveLength(6);
+  });
+
+  it('scales by the unit like every shape', () => {
+    expect(planeAreaM2(poly('RDLU', [420, 360, 420, 360]), 'CM')).toBe(15.12);
+  });
+
+  it('a walk that does not come back is refused and says by how much; a tape rounding is not', () => {
+    const open = buildPlane(poly('RDLDLU', [4.5, 2, 1, 1, 3, 3]));
+    expect(open.ok).toBe(false);
+    expect(open.warnKey).toBe('shape.warn.polyOpen');
+    expect(open.gap).toBeCloseTo(0.5, 6);
+    expect(buildPlane(poly('RDLDLU', [4.03, 2, 1, 1, 3, 3])).ok).toBe(true);
+  });
+
+  it('an unmeasured side is not yet a figure, and says nothing about closing', () => {
+    const b = buildPlane(poly('RDLU', [4, 0, 4, 3]));
+    expect(b.ok).toBe(false);
+    expect(b.warnKey).toBeUndefined();
+  });
+
+  it('keeps its walk through the draft round trip, a bad walk falls back to a rectangle', () => {
+    expect(toDraft(poly('RDLDLU', [4, 2, 1, 1, 3, 3])).mode).toBe('RDLDLU');
+    expect(toDraft({ shape: 'poly', mode: 'XYZ', values: {} }).mode).toBe('RDLU');
+  });
+});

@@ -1197,7 +1197,8 @@ export interface SurfaceSegment {
   /** Legacy rectangle sides, in metres. Present only on rows written before shapes. */
   l?: number;
   w?: number;
-  shape?: 'rect' | 'lshape' | 'trap' | 'attic' | 'tri' | 'cut' | 'direct';
+  /** «poly»: a contour walked side by side — mode = the directions (R/D/L/U), values s1…sN. */
+  shape?: 'rect' | 'lshape' | 'trap' | 'attic' | 'tri' | 'cut' | 'direct' | 'poly';
   mode?: string;
   values?: Record<string, number>;
 }

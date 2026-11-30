@@ -64,6 +64,7 @@ export function MeasurementItemForm({
   hostUnit,
   onLiveChange,
   allowedTypes,
+  allowPending = false,
 }: {
   initial?: MeasurementItem;
   onSave: (req: MeasurementItemRequest) => void;
@@ -78,6 +79,9 @@ export function MeasurementItemForm({
   /** Review mode: report the current request live (null = not yet valid) and hide the
    *  Save/Cancel footer — the parent owns the single commit. */
   onLiveChange?: (req: MeasurementItemRequest | null) => void;
+  /** Review mode: an element with no area yet (a wall whose height the sketch did not give) is
+   *  still reported, so it is saved with its length and the master adds the height later. */
+  allowPending?: boolean;
 }) {
   const { t } = useTranslation();
   const reviewMode = onLiveChange != null;
@@ -294,10 +298,11 @@ export function MeasurementItemForm({
   // commit can aggregate every element without its own copy of the payload logic.
   useEffect(() => {
     if (!onLiveChange) return;
-    onLiveChange(canSave ? { name: name.trim(), type, payload: buildPayload() } : null);
+    const pendingOk = allowPending && name.trim().length > 0;
+    onLiveChange(canSave || pendingOk ? { name: name.trim(), type, payload: buildPayload() } : null);
     // buildPayload is derived from the same state listed here; excluded to avoid a re-run loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onLiveChange, canSave, name, type, planes, openings, pDims, faces, lDims, sides, lengthMode, unit]);
+  }, [onLiveChange, canSave, allowPending, name, type, planes, openings, pDims, faces, lDims, sides, lengthMode, unit]);
 
   const Toggle = ({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) => (
     <button

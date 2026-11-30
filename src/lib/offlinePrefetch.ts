@@ -15,6 +15,7 @@ import { messagesApi } from '@/api/messages.ts';
 import { photosApi } from '@/api/photos.ts';
 import { economyApi } from '@/api/economy.ts';
 import { PLAN_LIMITS_KEY } from '@/features/plan/usePlanLimits.ts';
+import { TEMP_FREE_GETS_MEASUREMENTS_AND_ECONOMY } from '@/features/plan/tempFreeUnlocks.ts';
 import { CLIENTS_KEY } from '@/features/clients/useClients.ts';
 import { CATALOG_KEY } from '@/features/catalog/useCatalog.ts';
 import { ESTIMATE_TEMPLATE_KEY } from '@/features/estimate/useEstimateTemplates.ts';
@@ -166,9 +167,11 @@ export async function prefetchForOffline(
     // iteration) — prefetch on every plan; only its PRO internals field comes back null on FREE.
     perProject.push(() =>
       qc.prefetchQuery({ queryKey: economyKeys.economy(p.id), queryFn: () => economyApi.economy(p.id) }));
-    if (opts.isPro) {
-      // Measurements stay PRO-gated — prefetching them on FREE would just 403. The expense journal
-      // used to be warmed here too; nothing in the app reads it any more (crew-margin iteration).
+    if (opts.isPro || TEMP_FREE_GETS_MEASUREMENTS_AND_ECONOMY) {
+      // Measurements are open to FREE while TEMP_FREE_GETS_MEASUREMENTS_AND_ECONOMY holds (the tab
+      // already reads them on FREE); a FREE master on a site with no signal found an object he had
+      // not opened online with no measurements. Off again, they are PRO-only and would just 403.
+      // The expense journal used to be warmed here too; nothing in the app reads it any more.
       perProject.push(() =>
         qc.prefetchQuery({ queryKey: MEASUREMENTS_KEY(p.id), queryFn: () => measurementsApi.tree(p.id) }));
     }

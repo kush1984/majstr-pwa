@@ -171,6 +171,57 @@ describe('SketchReviewSheet', () => {
   });
 });
 
+/** A sketch with wall lengths but no height (owner, 2026-11-30): the walls come, the height is one field. */
+describe('SketchReviewSheet — walls without a height', () => {
+  const wall = (name: string, a: number) => ({
+    type: 'SURFACE' as const, name, unit: 'M2' as const, confidence: 'low' as const, note: 'висоту не вказано',
+    result: null,
+    payload: { unit: 'M' as const, segments: [{ shape: 'rect' as const, mode: 'd', values: { a } }], openings: [] },
+  });
+  const noHeight: SketchParseResponse = {
+    sheetKind: 'HAND_DRAWN', unitGuess: 'M', warnings: [],
+    rooms: [{ name: 'Кухня', confidence: 'low', items: [wall('Стіна 1', 4.2), wall('Стіна 2', 3.6)] }],
+  };
+
+  async function pick() {
+    vi.mocked(sketchImportApi.parse).mockResolvedValue(noHeight);
+    renderSheet();
+    dropOnUpload([sheet('kroky.jpg')]);
+    await waitFor(() => expect(screen.getByDisplayValue('Кухня')).toBeTruthy());
+  }
+
+  it('lets the walls be saved with their lengths alone — the height comes later', async () => {
+    vi.mocked(sketchImportApi.commit).mockResolvedValue({ rooms: [], areaTotal: 0, linearTotal: 0, pieceTotal: 0 });
+    await pick();
+
+    const btn = await screen.findByRole('button', { name: /Додати до замірів \(2\)/ });
+    await waitFor(() => expect(asButton(btn).disabled).toBe(false));
+    fireEvent.click(btn);
+
+    await waitFor(() => expect(sketchImportApi.commit).toHaveBeenCalledTimes(1));
+    const items = vi.mocked(sketchImportApi.commit).mock.calls[0][1].rooms[0].items;
+    expect(items.map((i) => i.name)).toEqual(['Стіна 1', 'Стіна 2']);
+    expect(items[0].payload).toMatchObject({ segments: [{ shape: 'rect', values: { a: 4.2 } }] });
+  });
+
+  it('puts one typed height into every wall of the room', async () => {
+    vi.mocked(sketchImportApi.commit).mockResolvedValue({ rooms: [], areaTotal: 0, linearTotal: 0, pieceTotal: 0 });
+    await pick();
+
+    expect(screen.getByText(/На ескізі немає висоти/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Висота стін/), { target: { value: '2,7' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Підставити' }));
+
+    // The field goes once every wall has its height.
+    await waitFor(() => expect(screen.queryByText(/На ескізі немає висоти/)).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: /Додати до замірів/ }));
+    await waitFor(() => expect(sketchImportApi.commit).toHaveBeenCalledTimes(1));
+    const items = vi.mocked(sketchImportApi.commit).mock.calls[0][1].rooms[0].items;
+    expect(items.map((i) => (i.payload as { segments: { values: Record<string, number> }[] }).segments[0].values))
+      .toEqual([{ a: 4.2, b: 2.7 }, { a: 3.6, b: 2.7 }]);
+  });
+});
+
 /** Project import is off (sketch-only cut): a printed plan is answered, not handed over. */
 describe('SketchReviewSheet — sketches only', () => {
   function renderSketchOnly(onAddRoomManually = vi.fn(), onUpgradeRequired = vi.fn()) {

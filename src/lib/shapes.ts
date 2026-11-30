@@ -11,7 +11,7 @@
  */
 
 export type Pt = [number, number];
-export type ShapeKey = 'rect' | 'lshape' | 'trap' | 'attic' | 'tri' | 'cut' | 'direct';
+export type ShapeKey = 'rect' | 'lshape' | 'trap' | 'attic' | 'tri' | 'cut' | 'direct' | 'poly';
 
 /** The unit the master types dimensions in; area converts to m² via the factor squared. */
 export type LengthUnit = 'MM' | 'CM' | 'M';
@@ -35,6 +35,10 @@ export type Built = {
   diag?: number;
   /** Area in the entered unit squared; 0 when the dimensions don't form a figure. */
   area: number;
+  /** «poly» only: how far the walk ends from its start, in the entered unit (0 = closed). */
+  gap?: number;
+  /** «poly» only: Σ sides, in the entered unit — the skirting / profile run. */
+  perimeter?: number;
 };
 
 export type ShapeField = {
@@ -263,6 +267,16 @@ export const SHAPES: Record<ShapeKey, ShapeDef> = {
       },
     },
   },
+  // Walked side by side — the variant is built from the mode (`variantOf`); this entry only lists
+  // the shape among the chips and gives the default walk, a rectangle.
+  poly: {
+    variants: {
+      // A getter: built on first use, so the definitions below it exist by then.
+      get RDLU() {
+        return polyVariant('RDLU');
+      },
+    },
+  },
   // A KNOWN area entered directly (from a project's room schedule / an import) — no
   // geometry. Drawn as an equivalent square for the diagram; the area is `s` exactly
   // (never the sqrt-rounded square), mirroring the backend's Shapes."direct".
@@ -289,8 +303,65 @@ export const SHAPES: Record<ShapeKey, ShapeDef> = {
 
 export const SHAPE_KEYS = Object.keys(SHAPES) as ShapeKey[];
 
+/**
+ * «Контур по сторонах» (owner, 2026-11-30) — a room walked side by side, every corner a right
+ * angle. Its mode IS the walk: one letter per side, R → right, D ↓ down, L ← left, U ↑ up; side i's
+ * length is field `s<i>`. Mirrors `Shapes.poly` on the server, tolerance included — change both.
+ */
+export type PolyDir = 'R' | 'D' | 'L' | 'U';
+export const POLY_DIRS: PolyDir[] = ['U', 'R', 'D', 'L'];
+export const POLY_DEFAULT_MODE = 'RDLU';
+/** The share of the perimeter a walk may miss its start by and still close (tape rounding). */
+export const POLY_CLOSE_TOLERANCE = 0.01;
+
+export const isPolyMode = (mode: string): boolean => /^[RDLU]{4,64}$/.test(mode);
+
+/** The next side's likely direction: a clockwise turn from the last one. */
+export const polyNextDir = (last: PolyDir): PolyDir =>
+  ({ R: 'D', D: 'L', L: 'U', U: 'R' } as const)[last];
+
+function polyVariant(mode: string): ShapeVariant {
+  const dirs = mode.split('') as PolyDir[];
+  return {
+    // A rectangle-ish default outline so the drawing has a shape before anything is typed.
+    fields: dirs.map((d, i) => ({ key: `s${i + 1}`, tag: String(i + 1), def: d === 'R' || d === 'L' ? 400 : 300 })),
+    build: (v) => {
+      const pts: Pt[] = [];
+      let x = 0;
+      let y = 0;
+      let perimeter = 0;
+      let allMeasured = true;
+      dirs.forEach((d, i) => {
+        pts.push([x, y]);
+        const len = v[`s${i + 1}`] ?? 0;
+        if (!(len > 0)) allMeasured = false;
+        perimeter += Math.max(0, len);
+        // The diagram's y grows UP (shapeDiagramLayout), so «↓» is −y. The server walks y the
+        // other way; the area is the same |shoelace|, only the drawing cares.
+        if (d === 'R') x += len;
+        else if (d === 'L') x -= len;
+        else if (d === 'D') y -= len;
+        else y += len;
+      });
+      const gap = Math.hypot(x, y);
+      const closed = gap <= perimeter * POLY_CLOSE_TOLERANCE;
+      const ok = allMeasured && dirs.length >= 4 && closed;
+      return withArea({
+        pts,
+        vnames: [],
+        edges: dirs.map((_, i) => ({ tag: String(i + 1), i, j: (i + 1) % dirs.length })),
+        formulaKey: 'shape.poly.formula',
+        ok,
+        warnKey: allMeasured && !closed ? 'shape.warn.polyOpen' : undefined,
+        gap: allMeasured ? gap : undefined,
+        perimeter: allMeasured ? perimeter : undefined,
+      });
+    },
+  };
+}
+
 export function modesOf(shape: ShapeKey): string[] {
-  return Object.keys(SHAPES[shape].variants);
+  return shape === 'poly' ? [POLY_DEFAULT_MODE] : Object.keys(SHAPES[shape].variants);
 }
 
 export function defaultMode(shape: ShapeKey): string {
@@ -298,6 +369,7 @@ export function defaultMode(shape: ShapeKey): string {
 }
 
 export function variantOf(shape: ShapeKey, mode: string): ShapeVariant {
+  if (shape === 'poly') return polyVariant(isPolyMode(mode) ? mode : POLY_DEFAULT_MODE);
   return SHAPES[shape].variants[mode] ?? SHAPES[shape].variants[defaultMode(shape)];
 }
 
@@ -341,11 +413,15 @@ export function toPlane(d: PlaneDraft): Plane {
 export function toDraft(p: Plane): PlaneDraft {
   // Normalise the mode to a REAL variant key: a stored ''/unknown mode computes fine
   // (variantOf falls back) but leaks into i18n lookups («shape.direct..hint») if kept.
-  const mode = SHAPES[p.shape].variants[p.mode] ? p.mode : defaultMode(p.shape);
+  const mode = p.shape === 'poly'
+    ? (isPolyMode(p.mode) ? p.mode : POLY_DEFAULT_MODE)
+    : SHAPES[p.shape].variants[p.mode] ? p.mode : defaultMode(p.shape);
   const values: Record<string, string> = {};
   for (const f of variantOf(p.shape, mode).fields) {
     const v = p.values[f.key];
-    values[f.key] = v == null ? '' : String(v);
+    // A stored 0 is «not measured yet» (a wall the sketch gave no height): an empty field to
+    // fill, never a «0» to delete first. No shape takes a size of 0.
+    values[f.key] = v == null || !(v > 0) ? '' : String(v);
   }
   return { shape: p.shape, mode, values };
 }
@@ -355,6 +431,20 @@ export function buildPlane(p: Plane): Built {
   const values: Record<string, number> = {};
   for (const f of v.fields) values[f.key] = p.values[f.key] ?? 0;
   return v.build(values);
+}
+
+/**
+ * A contour's drawing while it is not a figure yet: the walk itself, each unmeasured side drawn at
+ * the average of the measured ones. Open, it shows where it fails to close — the default outline
+ * of fixed proportions would draw some other room.
+ */
+export function polyOutline(d: PlaneDraft): Built {
+  const p = toPlane(d);
+  const measured = Object.values(p.values).filter((v) => v > 0);
+  const fill = measured.length > 0 ? measured.reduce((a, b) => a + b, 0) / measured.length : 300;
+  const values: Record<string, number> = {};
+  for (const [k, v] of Object.entries(p.values)) values[k] = v > 0 ? v : fill;
+  return variantOf('poly', p.mode).build(values);
 }
 
 /** The outline drawn before anything is typed, so the letters are visible from the start. */
