@@ -60,6 +60,9 @@ function partition(p: PartitionPayload): number {
 /** (H·left + H·right + W·top + W·bottom) · qty — reveal/skirting perimeter × count. */
 function linear(p: LinearPayload): number {
   const { height: h = 0, width: w = 0 } = p;
+  // A plain run (a skirting length, a sketch's «Периметр»): width × qty, the sides ignored — as the
+  // server's MeasurementCalc.linear. Without it a run saved with «Низ» ticked read double offline.
+  if (p.mode === 'length') return clamp(w * Math.max(1, posInt(p.qty)));
   const s = p.sides ?? { left: true, right: true, top: true, bottom: false };
   let per = 0;
   if (s.left) per += h;

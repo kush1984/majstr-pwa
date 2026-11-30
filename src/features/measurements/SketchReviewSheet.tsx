@@ -16,7 +16,7 @@ import { sketchImportApi } from '@/api/sketchImport.ts';
 import { photosApi } from '@/api/photos.ts';
 import { MeasurementItemForm } from './MeasurementItemForm.tsx';
 import { MEASUREMENTS_KEY } from './useMeasurements.ts';
-import { missingHeight, withHeight } from './pendingHeight.ts';
+import { isOpenContour, isPartialRect, missingHeight, withHeight } from './pendingHeight.ts';
 import type {
   Confidence,
   MeasurementItem,
@@ -459,8 +459,9 @@ function SketchReviewItem({
 }) {
   const { t } = useTranslation();
   const flagged = item.confidence !== 'high';
-  // Decided once, from what the sketch gave: a wall without its height may be saved as it is.
-  const [pending] = useState(() => missingHeight(item.initial));
+  // Decided once, from what the sketch gave: a wall without its height, or a contour that does not
+  // close, may be saved as it is and finished in «Заміри».
+  const [pending] = useState(() => isPartialRect(item.initial) || isOpenContour(item.initial));
   const onLive = useCallback(
     (req: MeasurementItemRequest | null) => onChange(roomKey, item.key, req),
     [onChange, roomKey, item.key],

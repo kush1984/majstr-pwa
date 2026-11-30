@@ -17,6 +17,20 @@ describe('computeMeasurementResult', () => {
     expect(r).toBeCloseTo(13, 3);
   });
 
+  it('LINEAR in length mode is width × qty whatever sides are ticked — as the server', () => {
+    expect(computeMeasurementResult('LINEAR', {
+      height: 0, width: 15.6, qty: 1, mode: 'length',
+      sides: { left: false, right: false, top: true, bottom: true },
+    })).toBeCloseTo(15.6, 3);
+  });
+
+  it('SURFACE: a contour walked side by side («poly») counts offline as on the server', () => {
+    expect(computeMeasurementResult('SURFACE', {
+      unit: 'M', openings: [],
+      segments: [{ shape: 'poly', mode: 'RDLDLU', values: { s1: 4, s2: 2, s3: 1, s4: 1, s5: 3, s6: 3 } }],
+    })).toBeCloseTo(11, 3);
+  });
+
   it('SURFACE: a legacy {l, w} segment reads as a rectangle in METRES', () => {
     const r = computeMeasurementResult('SURFACE', {
       segments: [{ l: 5.31, w: 3.69 }],
