@@ -212,8 +212,10 @@ describe('SketchReviewSheet — walls without a height', () => {
     fireEvent.change(screen.getByLabelText(/Висота стін/), { target: { value: '2,7' } });
     fireEvent.click(screen.getByRole('button', { name: 'Підставити' }));
 
-    // The field goes once every wall has its height.
+    // The field goes once every wall has its height, and so does the flag the height raised.
     await waitFor(() => expect(screen.queryByText(/На ескізі немає висоти/)).toBeNull());
+    expect(screen.queryByText('висоту не вказано')).toBeNull();
+    expect(screen.queryByText('перевірте')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Додати до замірів/ }));
     await waitFor(() => expect(sketchImportApi.commit).toHaveBeenCalledTimes(1));
     const items = vi.mocked(sketchImportApi.commit).mock.calls[0][1].rooms[0].items;

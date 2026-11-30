@@ -240,6 +240,10 @@ export function SketchReviewSheet({
         ...it,
         key: keySeq.current++,
         req: null,
+        // The only thing the wall was flagged for was its height — now given, so the
+        // «перевірте» / «висоту не вказано» go with it (owner's screenshot, 2026-11-30).
+        confidence: 'high' as const,
+        note: null,
         initial: { ...it.initial, payload: withHeight(it.initial.payload as SurfacePayload, height) },
       }),
     }));
