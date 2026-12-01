@@ -86,6 +86,10 @@ export default defineConfig({
         // API responses must never be precached — they are user-specific and
         // change on every login / data mutation.
         globIgnores: ['**/api/**'],
+        // The main chunk crossed Workbox's 2 MiB default on Cloudflare (its VITE_* env makes the
+        // bundle a few KB bigger than CI's) and the build failed — 1.98.0 never deployed. An
+        // offline-first app cannot leave its main chunk out of the precache, so the cap is raised.
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
       manifest: {
         id: '/',
