@@ -1453,12 +1453,12 @@ export interface SketchParseRoom {
 }
 export interface SketchParseResponse {
   /**
-   * What the sheet turned out to BE. A PRINTED_PLAN is not reviewed here: the same files go to the
-   * project-import flow, which reconciles each printed area against its gabarits, merges several
-   * sheets into one set of rooms and guarantees every room a floor, a ceiling and four walls. This
-   * path knows кроки only, so a plan read here loses the printed areas and the walls with them.
+   * What the sheet turned out to BE. Кроки and a БТІ passport are reviewed here (a passport's floors
+   * arrive already held to its printed areas, the verdict in each floor's note). A PRINTED_PLAN — a
+   * designer's sheet — is not: the same files go to the project-import flow, or the sheet says it
+   * is not read yet.
    */
-  sheetKind: 'HAND_DRAWN' | 'PRINTED_PLAN';
+  sheetKind: 'HAND_DRAWN' | 'PASSPORT' | 'PRINTED_PLAN';
   rooms: SketchParseRoom[];
   /** The unit the sketch's numbers are in — the review's default (a wrong guess is fixable). */
   unitGuess: 'MM' | 'CM' | 'M';

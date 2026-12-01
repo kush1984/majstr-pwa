@@ -247,7 +247,7 @@ describe('SketchReviewSheet — sketches only', () => {
 
     dropOnUpload([sheet('bti.jpg')]);
 
-    expect(await screen.findByText(/Схоже на друкований план або техпаспорт/)).toBeTruthy();
+    expect(await screen.findByText(/Схоже на друкований план дизайн-проєкту/)).toBeTruthy();
     expect(onPrintedPlan).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Додати кімнату вручну' }));
     expect(onAddRoomManually).toHaveBeenCalledOnce();
