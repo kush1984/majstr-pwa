@@ -2954,5 +2954,15 @@
     "saved": "Region saved",
     "notNow": "Later",
     "onboardingNote": "Optional. So that market prices can be shown for your region later."
+  },
+  "photosLink": {
+    "title": "Share photos with the client",
+    "open": "📤 Share photos with the client",
+    "hint": "A separate link with only the photos and receipts marked «Show to client». No estimates, prices or money.",
+    "noneMarked": "No photo or receipt is marked «Show to client» yet — the client will see an empty page.",
+    "markedCount_one": "The client will see {{count}} photo",
+    "markedCount_other": "The client will see {{count}} photos",
+    "shareText": "Photos from the site",
+    "revokeMessage": "Whoever already has this link will no longer see the photos. A new one is created next time."
   }
 }

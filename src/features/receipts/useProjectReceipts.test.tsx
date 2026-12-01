@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { projectReceiptsApi } from '@/api/projectReceipts.ts';
-import { useDeleteProjectReceipt, useUpdateProjectReceipt } from './useProjectReceipts.ts';
+import { useDeleteProjectReceipt, useSetProjectReceiptVisibility, useUpdateProjectReceipt } from './useProjectReceipts.ts';
 import type { ProjectReceiptResponse, ProjectReceiptsResponse } from '@/api/types.ts';
 
 /**
@@ -12,7 +12,7 @@ import type { ProjectReceiptResponse, ProjectReceiptsResponse } from '@/api/type
  */
 
 vi.mock('@/api/projectReceipts.ts', () => ({
-  projectReceiptsApi: { list: vi.fn(), update: vi.fn(), remove: vi.fn() },
+  projectReceiptsApi: { list: vi.fn(), update: vi.fn(), remove: vi.fn(), setVisibility: vi.fn() },
 }));
 
 const row = (id: string, over: Partial<ProjectReceiptResponse> = {}): ProjectReceiptResponse => ({
@@ -59,5 +59,15 @@ describe('project receipt writers', () => {
     await act(() => result.current.mutateAsync('r1'));
 
     expect(cached()?.items.map((r) => r.id)).toEqual(['r2']);
+  });
+
+  it('«Показати клієнту» puts the server’s answer into the cached list', async () => {
+    const { wrapper, cached } = setup();
+    vi.mocked(projectReceiptsApi.setVisibility).mockResolvedValue(row('r2', { visibility: 'SHARED' }));
+    const { result } = renderHook(() => useSetProjectReceiptVisibility('p1'), { wrapper });
+
+    await act(() => result.current.mutateAsync({ receiptId: 'r2', visibility: 'SHARED' }));
+
+    expect(cached()?.items.map((r) => r.visibility ?? 'PRIVATE')).toEqual(['PRIVATE', 'SHARED']);
   });
 });

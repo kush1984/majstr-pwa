@@ -526,6 +526,11 @@ export interface PortalStateResponse {
  * for it mints it, because there is nothing to publish first. The form shows the object's name and
  * the contractor's, and no money at all, which is why it cannot be the portal link.
  */
+/** The object's photos link (V231) — shows the photos and receipts marked «Показати клієнту». */
+export interface PhotosLinkState {
+  url: string;
+}
+
 export interface MessageLinkState {
   url: string;
 }
@@ -1857,6 +1862,9 @@ export interface ProjectReceiptResponse {
   billedOnActId?: string | null;
   billedOnActNumber?: string | null;
   sortOrder: number;
+  /** SHARED = the object's photos link shows this paper to the client (V231). Optional until every
+   *  server answers with it; absent reads as PRIVATE. */
+  visibility?: PhotoVisibility;
 }
 
 /** Which of the two receipt tables a cross-reference points at (B-04). They are deliberately kept

@@ -23,6 +23,7 @@ import { ReceiptOrdinal, ReceiptPhoto } from '@/features/photos/ReceiptPhoto.tsx
 import {
   useDeleteProjectReceipt,
   useProjectReceipts,
+  useSetProjectReceiptVisibility,
   useUpdateProjectReceipt,
 } from './useProjectReceipts.ts';
 import { useProjectReceiptBatch, type ProjectReceiptBatchChoice } from './useProjectReceiptBatch.ts';
@@ -444,6 +445,8 @@ function ReceiptCard({
   onDelete: () => void;
 }) {
   const { t } = useTranslation();
+  const setVisibility = useSetProjectReceiptVisibility(projectId);
+  const shared = r.visibility === 'SHARED';
   const needsAmount = r.amount <= 0;
   // A SIGNED act carries this paper's money now (V134). Everything below that touches the money —
   // the amount, «чия це витрата», the delete — is therefore fixed; the wording is not.
@@ -547,6 +550,25 @@ function ReceiptCard({
                 ? t('receipts.markOwnHint')
                 : t('receipts.markReimbursableHint')}
           </p>
+
+          {/* The photos link (V231) shows this paper only when he says so — the same switch a photo
+              has. A paper with no photo has nothing to show. */}
+          {r.hasPhoto && (
+            <button
+              type="button"
+              disabled={!online || setVisibility.isPending}
+              onClick={() => setVisibility.mutate(
+                { receiptId: r.id, visibility: shared ? 'PRIVATE' : 'SHARED' },
+                { onError: (err) => toast.error(toAppError(err).message) },
+              )}
+              className={
+                'mt-1.5 inline-flex min-h-[32px] items-center rounded-full px-2.5 py-1 text-xs font-semibold disabled:opacity-60 ' +
+                (shared ? 'bg-brand-soft text-brand' : 'bg-surface-sunken text-muted')
+              }
+            >
+              {shared ? t('photos.shownToClient') : `👁 ${t('photos.showToClient')}`}
+            </button>
+          )}
 
           <div className="mt-2 flex flex-wrap gap-3">
             {needsAmount && online && !billed && (

@@ -19,6 +19,7 @@ import {
   usePhotoFolders, useCreatePhotoFolder, useDeletePhotoFolder, useSetPhotoFolder,
 } from './usePhotos.ts';
 import { AuthPhoto, PhotoLightbox } from './PhotoView.tsx';
+import { PhotosLinkSheet } from './PhotosLinkSheet.tsx';
 import type { ProjectPhotoResponse } from '@/api/types.ts';
 
 const MAX_BYTES = 10 * 1024 * 1024; // pre-check on the original; downscale shrinks it further
@@ -53,6 +54,7 @@ type FolderKey = string | null;
 export function PhotosSection({ projectId, paid, readOnly = false }: { projectId: string; paid?: boolean; readOnly?: boolean }) {
   const { t } = useTranslation();
   const { online } = useOnlineGuard(); // photo uploads have no offline queue yet
+  const [linkOpen, setLinkOpen] = useState(false);
   const photos = usePhotos(projectId);
   const upload = useUploadPhoto(projectId);
   const limits = usePlanLimits();
@@ -367,6 +369,17 @@ export function PhotosSection({ projectId, paid, readOnly = false }: { projectId
         </>
       )}
 
+      {/* The photos link (V231): photos and receipts marked «Показати клієнту», without the quote.
+          Under the folders, and under the photos inside a folder — a photo is marked inside its folder,
+          and that is where the master then looks for «send» (owner: an ordinary button, not a
+          full-width one, centred like «Створити кошторис»). Open on a view-only object too: sharing is
+          never a content write. */}
+      <div className="mt-4 flex justify-center">
+        <Button onClick={() => setLinkOpen(true)}>
+          {t('photosLink.open')}
+        </Button>
+      </div>
+
       <NewFolderModal
         open={newFolderOpen}
         busy={createFolder.isPending}
@@ -399,6 +412,9 @@ export function PhotosSection({ projectId, paid, readOnly = false }: { projectId
           onClose={() => setViewIndex(null)}
         />
       )}
+
+      {/* Mounted only while open: it reads the link and the receipts, which the tab itself never needs. */}
+      {linkOpen && <PhotosLinkSheet open onClose={() => setLinkOpen(false)} projectId={projectId} />}
 
       <ConfirmDialog
         open={deleting !== null}

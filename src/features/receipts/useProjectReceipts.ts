@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { projectReceiptsApi } from '@/api/projectReceipts.ts';
 import { economyKeys } from '@/features/economy/useEconomy.ts';
-import type { ProjectReceiptRequest, ProjectReceiptsResponse } from '@/api/types.ts';
+import type { PhotoVisibility, ProjectReceiptRequest, ProjectReceiptsResponse } from '@/api/types.ts';
 
 export const projectReceiptsKey = (projectId: string) => ['project-receipts', projectId] as const;
 
@@ -58,6 +58,24 @@ export function useUpdateProjectReceipt(projectId: string) {
         (old) => old && { ...old, items: old.items.map((r) => (r.id === saved.id ? saved : r)) },
       );
       invalidate();
+    },
+  });
+}
+
+/**
+ * «Показати клієнту» on one paper — whether the object's photos link shows it (V231). Touches no
+ * money, so only the list is refreshed; the server's answer goes straight into the cache.
+ */
+export function useSetProjectReceiptVisibility(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ receiptId, visibility }: { receiptId: string; visibility: PhotoVisibility }) =>
+      projectReceiptsApi.setVisibility(projectId, receiptId, visibility),
+    onSuccess: (saved) => {
+      qc.setQueryData<ProjectReceiptsResponse>(
+        projectReceiptsKey(projectId),
+        (old) => old && { ...old, items: old.items.map((r) => (r.id === saved.id ? saved : r)) },
+      );
     },
   });
 }

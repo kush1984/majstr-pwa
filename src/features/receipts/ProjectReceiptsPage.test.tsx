@@ -15,6 +15,7 @@ const holder = vi.hoisted(() => ({
 const updateMutate = vi.hoisted(() => vi.fn());
 const updateAsync = vi.hoisted(() => vi.fn());
 const removeMutate = vi.hoisted(() => vi.fn());
+const visibilityMutate = vi.hoisted(() => vi.fn());
 const refetch = vi.hoisted(() => vi.fn());
 vi.mock('./useProjectReceipts.ts', () => ({
   useProjectReceipts: () => ({
@@ -30,6 +31,7 @@ vi.mock('./useProjectReceipts.ts', () => ({
     isPending: false,
   }),
   useDeleteProjectReceipt: () => ({ mutate: removeMutate, isPending: false }),
+  useSetProjectReceiptVisibility: () => ({ mutate: visibilityMutate, isPending: false }),
 }));
 
 const batchRun = vi.hoisted(() => vi.fn());
@@ -163,6 +165,26 @@ describe('ProjectReceiptsPage', () => {
     // `fiscalFn`/`fiscalId` are deliberately absent: the server never clears them on an ordinary
     // PATCH, and `reimbursable` says nothing about the paper's identity.
     expect(updateMutate.mock.calls[0][0].req).not.toHaveProperty('fiscalFn');
+  });
+
+  it('puts a paper on the photos link with «Показати клієнту», and takes it off again', () => {
+    seed([receipt({ hasPhoto: true }), receipt({ id: 'r2', hasPhoto: true, visibility: 'SHARED' })]);
+    renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: /Показати клієнту/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Видно клієнту/ }));
+
+    expect(visibilityMutate.mock.calls.map((c) => c[0])).toEqual([
+      { receiptId: 'r1', visibility: 'SHARED' },
+      { receiptId: 'r2', visibility: 'PRIVATE' },
+    ]);
+  });
+
+  it('offers no «Показати клієнту» on a paper without a photo', () => {
+    seed([receipt({ hasPhoto: false })]);
+    renderPage();
+
+    expect(screen.queryByRole('button', { name: /Показати клієнту/ })).toBeNull();
   });
 
   it('flips back to reimbursable from an own-cost receipt', () => {

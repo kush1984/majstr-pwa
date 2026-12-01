@@ -67,6 +67,16 @@ beforeEach(() => {
 });
 
 describe('PhotosSection — folders', () => {
+  it('offers «Поділитися фото з клієнтом» on the folder list AND inside a folder', () => {
+    holder.photos = [photo({ id: 'm1' })];
+    render(<PhotosSection projectId="p1" />);
+    expect(screen.getByRole('button', { name: /Поділитися фото з клієнтом/ })).toBeTruthy();
+
+    openFolder('Інше');
+    // Owner, 2026-12-01: a photo is marked inside its folder — the button was not there.
+    expect(screen.getByRole('button', { name: /Поділитися фото з клієнтом/ })).toBeTruthy();
+  });
+
   it('opens on the folder list: the two defaults always there, no loose photos beside them', () => {
     holder.photos = [photo({ id: 'm1' }), photo({ id: 'r1', source: 'RECEIPT', folder: 'RECEIPTS' })];
     render(<PhotosSection projectId="p1" />);

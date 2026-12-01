@@ -1,5 +1,6 @@
 import { api } from './client.ts';
 import type {
+  PhotoVisibility,
   ProjectReceiptRequest,
   ProjectReceiptResponse,
   ProjectReceiptsResponse,
@@ -84,6 +85,13 @@ export const projectReceiptsApi = {
   ): Promise<ProjectReceiptResponse> {
     return api
       .patch<ProjectReceiptResponse>(`${base(projectId)}/${receiptId}`, req)
+      .then((r) => r.data);
+  },
+
+  /** Show / hide the paper on the object's photos link (V231). Touches no money. */
+  setVisibility(projectId: string, receiptId: string, visibility: PhotoVisibility): Promise<ProjectReceiptResponse> {
+    return api
+      .patch<ProjectReceiptResponse>(`${base(projectId)}/${receiptId}/visibility`, { visibility })
       .then((r) => r.data);
   },
 
