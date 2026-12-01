@@ -78,9 +78,9 @@ export function ShapeDiagram({ built, outline }: { built: Built; outline: Built 
             </text>
           ))}
 
-          {vertexLabels.map((v) => (
+          {vertexLabels.map((v, k) => (
             <text
-              key={`v${v.name}`}
+              key={`v${k}`}
               x={v.p[0]}
               y={v.p[1]}
               textAnchor="middle"
