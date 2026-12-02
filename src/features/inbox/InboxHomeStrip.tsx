@@ -19,7 +19,7 @@ export function InboxHomeStrip() {
       onClick={() => navigate(routes.inbox)}
       className="mb-3 flex min-h-11 w-full items-center gap-3 rounded-card border border-border bg-surface px-3.5 py-2.5 text-left"
     >
-      <span className="text-base leading-none" aria-hidden>📥</span>
+      <span className="text-base leading-none" aria-hidden>{open > 0 ? '📥' : '✍️'}</span>
       <span className="truncate text-sm font-semibold text-primary">
         {open > 0 ? t('inbox.homeWaiting') : t('inbox.homeQuick')}
       </span>

@@ -461,10 +461,8 @@
     "tabPhotos": "Photos",
     "tabEconomy": "Economy",
     "tabActs": "Acts",
-    "notesCreate": "Create a note",
-    "tasksCreate": "To do",
-    "tasksWithCount": "Tasks · {{count}}",
-    "notesWithCount": "Notes · {{count}}",
+    "tasksNotes": "Tasks & notes",
+    "tasksNotesWithCount": "Tasks & notes · {{counts}}",
     "shareWithClient": "Share with the client",
     "clientPortalLink": "Link to the portal",
     "estimatesCount": "Estimates · {{count}}",
@@ -1168,7 +1166,7 @@
     "pickEstimate": "Choose an estimate",
     "untitledEstimate": "Untitled estimate",
     "homeWaiting": "Inbox — waiting to be sorted",
-    "homeQuick": "Quick note: what needs doing?",
+    "homeQuick": "Jot it down — I’ll file it by object",
     "kinds": {
       "TASK": "Task",
       "SHOPPING": "Buy",
@@ -1209,12 +1207,15 @@
     "connect": "Connect",
     "later": "Not now"
   },
+  "tasksNotes": {
+    "title": "Tasks & notes",
+    "emptyText": "What needs doing on this object, and what to keep at hand: contacts, keys, codes. What you send to the Inbox or the Telegram bot lands here too."
+  },
   "tasks": {
     "title": "To do",
     "placeholder": "E.g. «order the doors»",
     "add": "Add",
     "emptyTitle": "No tasks",
-    "emptyText": "Everything to do on the object lands here — from this screen or from the Telegram bot.",
     "allDone": "All done 👍",
     "doneSection": "Done · {{count}}",
     "markDone": "Mark done",
@@ -1231,7 +1232,6 @@
     "titlePlaceholder": "Title (optional) — e.g. \"Architect Oleh\"",
     "phonePlaceholder": "Phone (optional)",
     "bodyPlaceholder": "Note text — e.g. \"keys are with the concierge\", \"shut the riser before 9:00\"",
-    "emptyTitle": "No notes yet",
     "emptyText": "Handy for subcontractor contacts and object details — e.g. \"Architect Oleh, 067…\", \"keys are with the concierge\".",
     "deleteTitle": "Delete note?",
     "deleteConfirm": "This note will be deleted. This can't be undone.",

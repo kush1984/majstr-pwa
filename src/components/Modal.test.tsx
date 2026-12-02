@@ -113,6 +113,40 @@ describe('Modal — system back', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it('a field that sends itself and clears asks nothing once empty again — only while it holds text', async () => {
+    const onClose = vi.fn();
+    render(<Modal open onClose={onClose} title="Задачі"><input aria-label="Задача" data-empty-is-clean /></Modal>);
+    const field = screen.getByLabelText('Задача');
+    const backdrop = () => screen.getAllByRole('button', { name: 'Закрити' })[0];
+
+    fireEvent.input(field, { target: { value: 'замовити двері' } });
+    fireEvent.click(backdrop());
+    expect(await screen.findByText('Скасувати зміни?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Продовжити редагування' }));
+
+    // «Додати» sent it and cleared the field: nothing is left to lose.
+    fireEvent.input(field, { target: { value: '' } });
+    fireEvent.click(backdrop());
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('a sheet on a sheet: what is typed in the top one never makes the one under it ask', async () => {
+    const outer = vi.fn();
+    render(
+      <Modal open onClose={outer} title="Задачі й нотатки">
+        <Modal open onClose={() => {}} title="Нова нотатка"><textarea aria-label="Текст" /></Modal>
+      </Modal>,
+    );
+    fireEvent.input(screen.getByLabelText('Текст'), { target: { value: 'ключі в консьєржа' } });
+
+    // The outer sheet's backdrop: the first «Закрити» inside the outer dialog.
+    const outerDialog = screen.getByRole('dialog', { name: 'Задачі й нотатки' });
+    const outerBackdrop = outerDialog.querySelector('button[aria-label="Закрити"]');
+    if (!outerBackdrop) throw new Error('no backdrop');
+    fireEvent.click(outerBackdrop);
+    expect(outer).toHaveBeenCalledOnce();
+  });
+
   it('closing from the UI takes its entry back out, and the router keys survive it', async () => {
     window.history.replaceState({ usr: null, key: 'k1', idx: 3 }, '');
     const { rerender } = render(<Modal open onClose={() => {}} title="Шторка"><p>x</p></Modal>);

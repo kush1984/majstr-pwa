@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@/lib/i18n.ts';
 import { ProjectDetailPage } from './ProjectDetailPage.tsx';
 import { projectsApi } from '@/api/projects.ts';
+import { notesApi } from '@/api/notes.ts';
 import { estimatesApi } from '@/api/estimates.ts';
 import type { EstimateSummary, ProjectResponse, UserResponse } from '@/api/types.ts';
 import { ME_QUERY_KEY } from '@/features/auth/useMe.ts';
@@ -27,6 +28,7 @@ vi.mock('@/features/plan/tempFreeUnlocks.ts', () => ({
 vi.mock('@/api/projects.ts', () => ({ projectsApi: { get: vi.fn(), list: vi.fn(), update: vi.fn(), remove: vi.fn() } }));
 vi.mock('@/api/estimates.ts', () => ({ estimatesApi: { listForProject: vi.fn(), createForProject: vi.fn() } }));
 vi.mock('@/api/notes.ts', () => ({ notesApi: { list: vi.fn().mockResolvedValue([]) } }));
+vi.mock('@/api/tasks.ts', () => ({ tasksApi: { list: vi.fn().mockResolvedValue([]) } }));
 vi.mock('@/api/plan.ts', () => ({ planApi: { limits: vi.fn().mockResolvedValue({ maxEstimatesPerProject: null }) } }));
 vi.mock('@/hooks/useToast.ts', () => ({ toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() } }));
 vi.mock('@/lib/posthog.ts', () => ({ track: vi.fn() }));
@@ -34,8 +36,8 @@ vi.mock('@/lib/posthog.ts', () => ({ track: vi.fn() }));
 vi.mock('@/features/messages/MessagesSection.tsx', () => ({ MessagesSection: () => null }));
 vi.mock('@/features/messages/ChatLinkSheet.tsx', () => ({ ChatLinkSheet: () => null }));
 vi.mock('@/features/shopping/ShoppingObjectRow.tsx', () => ({ ShoppingObjectRow: () => null }));
-vi.mock('@/features/notes/NotesSheet.tsx', () => ({
-  NotesSheet: ({ open }: { open: boolean }) => (open ? <p>notes-sheet</p> : null),
+vi.mock('@/features/tasks/TasksNotesSheet.tsx', () => ({
+  TasksNotesSheet: ({ open }: { open: boolean }) => (open ? <p>tasks-notes-sheet</p> : null),
 }));
 vi.mock('@/features/projects/SharePortalSheet.tsx', () => ({ SharePortalSheet: () => null }));
 vi.mock('@/features/estimate/TemplatePickerSheet.tsx', () => ({
@@ -195,7 +197,7 @@ describe('ProjectDetailPage — the «＋» and the header ⋮ (object-first)', 
     expect(screen.queryByRole('button', { name: 'Новий кошторис' })).toBeNull();
   });
 
-  it('share, chat link, notes and the status moves are in the header ⋮', async () => {
+  it('share, chat link, tasks & notes and the status moves are in the header ⋮', async () => {
     renderPage('/projects/p1');
     await screen.findByText('Ванна');
 
@@ -203,11 +205,22 @@ describe('ProjectDetailPage — the «＋» and the header ⋮ (object-first)', 
 
     expect(screen.getByText('Поділитися з клієнтом')).toBeTruthy();
     expect(screen.getByText('Посилання на чат')).toBeTruthy();
-    fireEvent.click(screen.getByText('Створити нотатку'));
-    expect(await screen.findByText('notes-sheet')).toBeTruthy();
+    fireEvent.click(screen.getByText('Задачі й нотатки'));
+    expect(await screen.findByText('tasks-notes-sheet')).toBeTruthy();
   });
 
-  it('on a closed object the ⋮ keeps the notes and drops what reaches the client', async () => {
+  it('the ⋮ entry counts only what is there — no «· 0 · 1»', async () => {
+    vi.mocked(notesApi.list).mockResolvedValueOnce([
+      { id: 'n1', title: null, phone: null, body: 'ключі', createdAt: '2026-12-01T10:00:00Z', updatedAt: '2026-12-01T10:00:00Z' },
+    ]);
+    renderPage('/projects/p1');
+    await screen.findByText('Ванна');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Дії з об’єктом' }));
+    expect(await screen.findByText('Задачі й нотатки · 📝 1')).toBeTruthy();
+  });
+
+  it('on a closed object the ⋮ keeps tasks & notes and drops what reaches the client', async () => {
     vi.mocked(projectsApi.get).mockResolvedValue({ ...project, status: 'COMPLETED', stage: 'COMPLETED' });
     renderPage('/projects/p1');
     await screen.findByText('Ванна');
@@ -216,7 +229,7 @@ describe('ProjectDetailPage — the «＋» and the header ⋮ (object-first)', 
 
     expect(screen.queryByText('Поділитися з клієнтом')).toBeNull();
     expect(screen.queryByText('Посилання на чат')).toBeNull();
-    expect(screen.getByText('Створити нотатку')).toBeTruthy();
+    expect(screen.getByText('Задачі й нотатки')).toBeTruthy();
   });
 });
 

@@ -14,6 +14,19 @@ import {
 import { holdSheetOpen } from '@/lib/openSheets.ts';
 
 /**
+ * Something typed would be lost. A field marked `data-empty-is-clean` (one that sends itself and
+ * clears, like the task field) counts only while it holds text — after «Додати» a tap past the
+ * sheet asked «Скасувати зміни?» about a task already saved (2026-12-02).
+ */
+function hasUnsaved(edited: Set<EventTarget>): boolean {
+  for (const el of edited) {
+    const selfClearing = el instanceof HTMLElement && el.dataset.emptyIsClean !== undefined;
+    if (!selfClearing || (el as HTMLInputElement).value !== '') return true;
+  }
+  return false;
+}
+
+/**
  * Responsive modal: a bottom sheet on mobile (slides up, rounded top),
  * a centred dialog on desktop. Closes on backdrop click or Escape.
  *
@@ -66,7 +79,9 @@ export function Modal({
   const { t } = useTranslation();
   const panel = useRef<HTMLDivElement>(null);
   const visible = useVisibleViewport(open, panel);
-  const dirty = useRef(false);
+  // The fields typed into while open. A set, not a flag: a field that sends itself and clears
+  // («Додати» a task) leaves nothing to lose, so it is asked whether it is empty again.
+  const edited = useRef(new Set<EventTarget>());
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   // Callers pass an inline `onClose`; the history entry must live as long as the modal is OPEN,
   // not as long as one render's callback, so it reads the latest one through a ref.
@@ -78,10 +93,10 @@ export function Modal({
 
   useEffect(() => {
     if (!open) return;
-    dirty.current = false;
+    edited.current.clear();
     setConfirmDiscard(false);
     const id = openModalEntry(() => {
-      if (!latest.current.dismissable || dirty.current) {
+      if (!latest.current.dismissable || hasUnsaved(edited.current)) {
         restoreModalEntry(id);
         if (latest.current.dismissable) setConfirmDiscard(true);
         return;
@@ -93,11 +108,15 @@ export function Modal({
   }, [open]);
 
   const requestDismiss = () => {
-    if (dirty.current) setConfirmDiscard(true);
+    if (hasUnsaved(edited.current)) setConfirmDiscard(true);
     else onClose();
   };
   const markDirty = (e: { target: EventTarget | null }) => {
-    if (isFormEdit(e.target)) dirty.current = true;
+    // Only this panel's own fields: React bubbles a sheet-on-a-sheet's input through the portal
+    // up to here, and the note form saved and gone would leave this sheet asking about it.
+    if (e.target instanceof Node && panel.current?.contains(e.target) && isFormEdit(e.target)) {
+      edited.current.add(e.target);
+    }
   };
 
   useEffect(() => {

@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/Button.tsx';
-import { Modal } from '@/components/Modal.tsx';
 import { Spinner } from '@/components/Spinner.tsx';
-import { EmptyState } from '@/components/EmptyState.tsx';
 import { InlineTextCell } from '@/components/InlineTextCell.tsx';
 import { OfflineNotCached } from '@/components/OfflineNotCached.tsx';
 import { useOnline } from '@/lib/useOnline.ts';
@@ -13,20 +11,19 @@ import { useTaskActions, useTasks } from './useTasks.ts';
 import type { TaskResponse } from '@/api/types.ts';
 
 /**
- * «Що треба зробити» on an object (majster-bot). A bottom sheet from the object's ⋮, like notes.
- * The row is the editor: tap the circle to tick it, tap the text to retype it. What the Telegram
- * bot files lands here too. Read-only on a closed object — viewing is never taken away.
+ * «Що треба зробити» on an object (majster-bot) — the upper half of the object's «Задачі й нотатки»
+ * sheet (`TasksNotesSheet`). The row is the editor: tap the circle to tick it, tap the text to
+ * retype it. What the Telegram bot and «Вхідні» file lands here too. Read-only on a closed object —
+ * viewing is never taken away. {@code quiet}: silent when empty, the sheet speaks for both halves.
  */
-export function TasksSheet({
-  open,
-  onClose,
+export function TasksSection({
   objectId,
   readOnly = false,
+  quiet = false,
 }: {
-  open: boolean;
-  onClose: () => void;
   objectId: string;
   readOnly?: boolean;
+  quiet?: boolean;
 }) {
   const { t } = useTranslation();
   const online = useOnline();
@@ -55,14 +52,17 @@ export function TasksSheet({
   const doneTasks = list.filter((task) => task.done);
 
   return (
-    <Modal open={open} onClose={onClose} title={t('tasks.title')}>
+    <section>
+      <h3 className="mb-2 text-[13px] font-bold uppercase tracking-wide text-muted">☑️ {t('tasks.title')}</h3>
       {!readOnly && (
         <form
-          className="mb-4 flex gap-2"
+          className="mb-3 flex gap-2"
           onSubmit={(e) => { e.preventDefault(); add(); }}
         >
           <input
             value={draft}
+            // Sent and cleared by «Додати»: empty again means nothing to lose on closing (Modal).
+            data-empty-is-clean
             maxLength={500}
             onChange={(e) => setDraft(e.target.value)}
             placeholder={t('tasks.placeholder')}
@@ -74,16 +74,16 @@ export function TasksSheet({
       )}
 
       {tasks.isPending ? (
-        <div className="py-8 text-center text-brand"><Spinner /></div>
+        <div className="py-4 text-center text-brand"><Spinner /></div>
       ) : !tasks.data && !online ? (
         <OfflineNotCached compact what={t('offline.dataTasks')} />
       ) : !tasks.data ? (
-        <div className="py-6 text-center">
+        <div className="py-4 text-center">
           <p className="mb-2 text-sm text-muted">{t('tasks.loadError')}</p>
           <Button variant="secondary" onClick={() => void tasks.refetch()}>{t('common.retry')}</Button>
         </div>
       ) : list.length === 0 ? (
-        <EmptyState icon="☑️" title={t('tasks.emptyTitle')} text={t('tasks.emptyText')} />
+        quiet ? null : <p className="text-sm text-muted">{t('tasks.emptyTitle')}</p>
       ) : (
         <div className="space-y-4">
           <ul className="divide-y divide-border rounded-card border border-border bg-surface">
@@ -117,7 +117,7 @@ export function TasksSheet({
           )}
         </div>
       )}
-    </Modal>
+    </section>
   );
 }
 

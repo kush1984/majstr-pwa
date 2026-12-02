@@ -103,7 +103,7 @@ describe('session-replay masks — the big screens', () => {
     ['act editor — the whole screen', 'features/acts/ActEditorPage.tsx', /<div className="ph-mask mx-auto max-w-2xl/],
     ['client banner', 'features/estimate/EstimateEditorPage.tsx', /function ClientBanner[\s\S]{0,600}className="ph-mask/],
     ['summary card', 'features/estimate/EstimateEditorPage.tsx', /function SummaryCard[\s\S]{0,1500}ph-mask/],
-    ['notes', 'features/notes/NotesSheet.tsx', /className="ph-mask rounded-card/],
+    ['notes', 'features/notes/NotesSection.tsx', /className="ph-mask rounded-card/],
     ['cash screen', 'features/cash/CashFlowPage.tsx', /<div className="ph-mask min-h-dvh/],
     ['home cash strip', 'features/cash/CashHomeStrip.tsx', /className="ph-mask mb-6/],
     ['info popover', 'components/InfoPopover.tsx', /'ph-mask fixed/],

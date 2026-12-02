@@ -45,9 +45,8 @@ import { Fab } from '@/components/Fab.tsx';
 import { ObjectEconomySection } from '@/features/economy/ObjectEconomySection.tsx';
 import { MeasurementsSection } from '@/features/measurements/MeasurementsSection.tsx';
 import { ActsSection } from '@/features/acts/ActsSection.tsx';
-import { NotesSheet } from '@/features/notes/NotesSheet.tsx';
 import { useNotes } from '@/features/notes/useNotes.ts';
-import { TasksSheet } from '@/features/tasks/TasksSheet.tsx';
+import { TasksNotesSheet } from '@/features/tasks/TasksNotesSheet.tsx';
 import { useTasks } from '@/features/tasks/useTasks.ts';
 import { useOnlineGuard } from '@/hooks/useOnlineGuard.ts';
 
@@ -98,17 +97,22 @@ export function ProjectDetailPage() {
   };
   const [shareOpen, setShareOpen] = useState(false);
   const [chatLinkOpen, setChatLinkOpen] = useState(false);
-  const [notesOpen, setNotesOpen] = useState(false);
-  // Notes moved from a tab into the FAB (acts iteration) — the count drives its dynamic label
-  // («📝 Створити нотатку» vs «📝 Нотатки · N»). Cheap, cached query; notes are small.
+  // Tasks and notes share one ⋮ entry and one sheet (2026-12-02); its label counts both.
+  // Cheap, cached queries — the sheet reads the same ones.
+  const [jotsOpen, setJotsOpen] = useState(false);
   const notes = useNotes(id);
   const noteCount = notes.data?.length ?? 0;
   const ensureSender = useSenderGate();
   const updateProject = useUpdateProject();
-  const [tasksOpen, setTasksOpen] = useState(false);
   // Open tasks only — a done one asks nothing more of the master.
   const tasks = useTasks(id);
   const openTaskCount = tasks.data?.filter((task) => !task.done).length ?? 0;
+  // Only what is there: «· 0 · 1» read as a riddle (2026-12-02).
+  const jotsCounts = [openTaskCount > 0 && `☑️ ${openTaskCount}`, noteCount > 0 && `📝 ${noteCount}`]
+    .filter(Boolean).join(' · ');
+  const jotsLabel = jotsCounts
+    ? t('projects.tasksNotesWithCount', { counts: jotsCounts })
+    : t('projects.tasksNotes');
   const [editClientOpen, setEditClientOpen] = useState(false);
   // The action a row asked for, waiting on its confirm dialog.
   const [confirm, setConfirm] = useState<{ kind: 'delete' | 'reopen'; est: EstimateSummary } | null>(null);
@@ -469,18 +473,9 @@ export function ProjectDetailPage() {
                     </>
                   )}
                   <ActionMenuItem
-                    icon="☑️"
-                    label={openTaskCount > 0
-                      ? t('projects.tasksWithCount', { count: openTaskCount })
-                      : t('projects.tasksCreate')}
-                    onClick={() => { close(); setTasksOpen(true); }}
-                  />
-                  <ActionMenuItem
-                    icon="📝"
-                    label={noteCount > 0
-                      ? t('projects.notesWithCount', { count: noteCount })
-                      : t('projects.notesCreate')}
-                    onClick={() => { close(); setNotesOpen(true); }}
+                    icon="📋"
+                    label={jotsLabel}
+                    onClick={() => { close(); setJotsOpen(true); }}
                   />
                   <div className="border-t border-border">
                     <ObjectStatusMenuItems stage={p.stage} onChoose={(a) => { close(); setObjectAction(a); }} />
@@ -724,19 +719,12 @@ export function ProjectDetailPage() {
         allowRevoke
       />
 
-      {/* Notes moved off a tab into the FAB (acts iteration). Read-only in a terminal stage: our
-          golden rule is «limit creating new, NEVER take away access to what already exists», so the
-          master can still open and read notes on a closed object — the sheet hides «+ Нова нотатка»
-          and the ⋮ actions via `readOnly`. */}
-      <TasksSheet
-        open={tasksOpen}
-        onClose={() => setTasksOpen(false)}
-        objectId={id}
-        readOnly={readOnly || isTerminalStage(p.stage)}
-      />
-      <NotesSheet
-        open={notesOpen}
-        onClose={() => setNotesOpen(false)}
+      {/* Read-only in a terminal stage: our golden rule is «limit creating new, NEVER take away
+          access to what already exists», so the master can still open and read tasks and notes on
+          a closed object — the sheet hides adding and editing via `readOnly`. */}
+      <TasksNotesSheet
+        open={jotsOpen}
+        onClose={() => setJotsOpen(false)}
         objectId={id}
         readOnly={readOnly || isTerminalStage(p.stage)}
       />

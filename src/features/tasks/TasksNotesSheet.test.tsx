@@ -3,13 +3,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@/lib/i18n.ts';
-import { NotesSheet } from './NotesSheet.tsx';
+import { TasksNotesSheet } from './TasksNotesSheet.tsx';
 import { notesApi } from '@/api/notes.ts';
-import type { NoteResponse } from '@/api/types.ts';
+import { tasksApi } from '@/api/tasks.ts';
+import type { NoteResponse, TaskResponse } from '@/api/types.ts';
 import { asButton } from '@/test/dom.ts';
 
 vi.mock('@/api/notes.ts', () => ({
   notesApi: { list: vi.fn(), add: vi.fn(), update: vi.fn(), remove: vi.fn() },
+}));
+vi.mock('@/api/tasks.ts', () => ({
+  tasksApi: { list: vi.fn(), add: vi.fn(), update: vi.fn(), remove: vi.fn() },
 }));
 
 const note = (over: Partial<NoteResponse> = {}): NoteResponse => ({
@@ -22,17 +26,40 @@ const note = (over: Partial<NoteResponse> = {}): NoteResponse => ({
   ...over,
 });
 
+const task = (over: Partial<TaskResponse> = {}): TaskResponse => ({
+  id: 't1',
+  body: 'замовити двері',
+  done: false,
+  createdAt: '2026-07-16T10:00:00Z',
+  ...over,
+});
+
 function renderSheet(readOnly = false) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   );
-  render(<NotesSheet open onClose={() => {}} objectId="p1" readOnly={readOnly} />, { wrapper });
+  render(<TasksNotesSheet open onClose={() => {}} objectId="p1" readOnly={readOnly} />, { wrapper });
 }
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(tasksApi.list).mockResolvedValue([]);
+  vi.mocked(notesApi.list).mockResolvedValue([]);
+});
 
-describe('NotesSheet', () => {
+describe('TasksNotesSheet', () => {
+  it('one sheet holds both: the tasks on top, the notes under them', async () => {
+    vi.mocked(tasksApi.list).mockResolvedValue([task()]);
+    vi.mocked(notesApi.list).mockResolvedValue([note()]);
+    renderSheet();
+
+    expect(await screen.findByText('замовити двері')).toBeTruthy();
+    expect(await screen.findByText('Архітектор Олег')).toBeTruthy();
+    const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(headings.indexOf('☑️ Що треба зробити')).toBeLessThan(headings.indexOf('📝 Нотатки'));
+  });
+
   it('renders a note with a title and a tel: call chip (spaces stripped from the href)', async () => {
     vi.mocked(notesApi.list).mockResolvedValue([note()]);
     renderSheet();
@@ -44,14 +71,26 @@ describe('NotesSheet', () => {
     expect(call.getAttribute('href')).toBe('tel:0671234567');
   });
 
-  it('teaches with an example in the empty state', async () => {
-    vi.mocked(notesApi.list).mockResolvedValue([]);
+  it('both empty: ONE hint for both halves, not two empty states', async () => {
     renderSheet();
-    await waitFor(() => expect(screen.getByText(/ключі в консьєржа/)).toBeTruthy());
+
+    expect(await screen.findByText(/Тут — що треба зробити на обʼєкті/)).toBeTruthy();
+    expect(screen.queryByText('Задач немає')).toBeNull();
+    expect(screen.queryByText(/Тут зручно тримати контакти/)).toBeNull();
+    // The task field and «+ Нотатка» are still right there.
+    expect(screen.getByPlaceholderText('Напр. «замовити двері»')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '+ Нотатка' })).toBeTruthy();
+  });
+
+  it('tasks but no notes: the notes half teaches with an example', async () => {
+    vi.mocked(tasksApi.list).mockResolvedValue([task()]);
+    renderSheet();
+
+    expect(await screen.findByText(/«ключі в консьєржа»/)).toBeTruthy();
+    expect(screen.queryByText(/Тут — що треба зробити на обʼєкті/)).toBeNull();
   });
 
   it('adds a note with only body (title & phone optional)', async () => {
-    vi.mocked(notesApi.list).mockResolvedValue([]);
     vi.mocked(notesApi.add).mockResolvedValue(note({ id: 'n2', title: null, phone: null, body: 'просто текст' }));
     renderSheet();
 
@@ -73,14 +112,17 @@ describe('NotesSheet', () => {
       'p1', { title: null, phone: null, body: 'ключі в консьєржа' }, expect.any(String));
   });
 
-  it('read-only (terminal object stage): notes are viewable but nothing can be added or edited', async () => {
+  it('read-only (terminal object stage): both are viewable but nothing can be added or edited', async () => {
+    vi.mocked(tasksApi.list).mockResolvedValue([task()]);
     vi.mocked(notesApi.list).mockResolvedValue([note()]);
     renderSheet(true);
 
-    // The note itself still renders — access to what already exists is never taken away.
+    // What exists still renders — access to it is never taken away.
     await waitFor(() => expect(screen.getByText('Архітектор Олег')).toBeTruthy());
-    // …but the create + per-note edit/delete controls are gone.
+    expect(screen.getByText('замовити двері')).toBeTruthy();
+    // …but the create + per-row edit/delete controls are gone.
     expect(screen.queryByRole('button', { name: '+ Нотатка' })).toBeNull();
+    expect(screen.queryByPlaceholderText('Напр. «замовити двері»')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Редагувати' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Видалити' })).toBeNull();
   });
