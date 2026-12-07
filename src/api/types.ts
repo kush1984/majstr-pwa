@@ -598,6 +598,9 @@ export interface EstimateItemResponse {
   /** The master's own comment on the line (V206); the client reads it when `noteVisible`. */
   note?: string | null;
   noteVisible?: boolean;
+  /** The room of a consolidated estimate this line belongs to (V232) — the source estimate's name.
+   *  The board groups by room first, categories inside it. Absent/null = none (every ordinary line). */
+  room?: string | null;
   unit: Unit;
   quantity: number;
   unitPrice: number;
@@ -764,7 +767,8 @@ export interface EstimateUpdateRequest {
  * the backend's EstimateItemsOrderRequest for why it is stated in full rather than as a move.
  */
 export interface EstimateItemsOrderRequest {
-  items: { id: string; category?: string | null }[];
+  /** `room` absent = the line stays in its room (V232); '' = out of every room. */
+  items: { id: string; category?: string | null; room?: string | null }[];
 }
 
 /** One line of a bundle applied offline (`POST /api/estimates/{id}/items/template-line`): no
@@ -800,11 +804,16 @@ export interface EstimateItemRequest {
   note?: string;
   /** Whether the client sees `note`. Absent = leave it as is (a new line: visible). */
   noteVisible?: boolean;
+  /** The room of a consolidated estimate (V232). Absent = an edited line stays in its room; '' = out
+   *  of every room; on a new line absent and '' both mean none. */
+  room?: string;
 }
 
 export interface EstimateItemFromCatalogRequest {
   quantity: number;
   sortOrder?: number;
+  /** The room of a consolidated estimate the line goes into (V232); absent = none. */
+  room?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -952,6 +961,8 @@ export interface BatchCatalogItemEntry {
    *  `X-Entity-Uuid` header, which cannot carry N ids. Makes a replayed offline batch
    *  idempotent PER LINE instead of duplicating the whole selection. */
   id?: string;
+  /** The room of a consolidated estimate the line goes into (V232); absent = none. */
+  room?: string;
 }
 
 // ---------------------------------------------------------------------------

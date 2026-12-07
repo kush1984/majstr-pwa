@@ -35,6 +35,7 @@ import { EstimateItemsBoard } from './EstimateItemsBoard.tsx';
 import { EstimateNextStep, FillQuantitiesHint } from './EstimateNextStep.tsx';
 import { EstimateReceipts } from './EstimateReceipts.tsx';
 import { AddItemSheet } from './AddItemSheet.tsx';
+import { moveToRoom, toRooms } from './estimateRooms.ts';
 import { isTilingLine, tileLayoutRoute } from '@/features/materials/tileLayoutModel.ts';
 import { SharePortalSheet } from '@/features/projects/SharePortalSheet.tsx';
 import { ReceiptImportSheet } from './ReceiptImportSheet.tsx';
@@ -121,6 +122,13 @@ export function EstimateEditorPage() {
   const invalidate = useInvalidateEstimate(id);
 
   const [addOpen, setAddOpen] = useState(false);
+  /** The room of a consolidated estimate whose «Додати позицію» opened the sheet (V232); null = none. */
+  const [addRoom, setAddRoom] = useState<string | null>(null);
+  /** Every add button but a room's own adds outside any room. */
+  const openAdd = (room: string | null = null) => {
+    setAddRoom(room);
+    setAddOpen(true);
+  };
   const [editing, setEditing] = useState<EstimateItemResponse | null>(null);
   // Positions added/edited while the master is on THIS estimate get a faint highlight, so a change
   // doesn't get lost in a long list (especially after an edit on iOS). Session-scoped: cleared when the
@@ -300,6 +308,8 @@ export function EstimateEditorPage() {
 
   const est = estimate.data;
   const nextSortOrder = est.items.length;
+  // The rooms a line can be moved to, in the board's order — null on an estimate without rooms.
+  const editRooms = toRooms(est.items);
   // A signed estimate is read-only in the UI (the backend also enforces 409):
   // hide edit/delete, show a "view only" banner with a master-only reopen.
   const signed = est.status === 'SIGNED';
@@ -682,7 +692,7 @@ export function EstimateEditorPage() {
                 title={t('estimate.emptyTitle')}
                 text={t('estimate.emptyText')}
                 action={
-                  <Button onClick={() => setAddOpen(true)} disabled={locked}>
+                  <Button onClick={() => openAdd()} disabled={locked}>
                     {t('estimate.addItem')}
                   </Button>
                 }
@@ -713,6 +723,7 @@ export function EstimateEditorPage() {
                       return next;
                     }),
                   }}
+                  onAddInRoom={openAdd}
                   onArrange={(arranged) => {
                     reorder.mutate(arranged, {
                       // The optimistic cache already shows the new arrangement, so a failure has to
@@ -724,10 +735,11 @@ export function EstimateEditorPage() {
                     });
                   }}
                 />
-                {!locked && (
+                {/* A consolidated estimate adds under each room instead (V232); the «＋» stays the general add. */}
+                {!locked && !editRooms && (
                   <button
                     type="button"
-                    onClick={() => setAddOpen(true)}
+                    onClick={() => openAdd()}
                     // ml-8 for the same reason as the selection bar: it belongs to the CARD column,
                     // which starts past the w-7 handle/tick gutter + gap-1 of every item row. The
                     // width has to be spelled out — a <button> shrink-wraps at `width: auto` even
@@ -841,7 +853,7 @@ export function EstimateEditorPage() {
           moved to the header ⋮ and to the next-step block at the foot of the list. Hidden on a
           signed estimate, which cannot gain positions, and while selecting: it sat on top of the
           selection bar's «Скасувати». */}
-      {!locked && picked === null && <Fab ariaLabel={t('estimate.addItemTitle')} onClick={() => setAddOpen(true)} />}
+      {!locked && picked === null && <Fab ariaLabel={t('estimate.addItemTitle')} onClick={() => openAdd()} />}
 
       {pdfSheetOpen && (
         <ReceiptPdfSheet
@@ -878,6 +890,7 @@ export function EstimateEditorPage() {
         // percentage OF, and the live figure under the picker is what makes it checkable.
         siblings={est.items}
         nextSortOrder={nextSortOrder}
+        room={addRoom}
         open={addOpen}
         onClose={() => setAddOpen(false)}
         onAdded={markTouched}
@@ -909,6 +922,37 @@ export function EstimateEditorPage() {
           >
             🧱 {t('tileLayout.openFromLine')}
           </button>
+        )}
+        {editing && !locked && editRooms && (
+          // A line moves to another room here, not by dragging: each room's sections are their own
+          // drag area (works and materials too), so a drag could never reach the next room.
+          <div className="mb-3 flex items-center gap-2">
+            <label htmlFor="item-room" className="text-sm font-semibold text-muted">
+              {t('estimate.roomLabel')}
+            </label>
+            <select
+              id="item-room"
+              value={editing.room?.trim() ?? ''}
+              onChange={(e) => {
+                const room = e.target.value || null;
+                reorder.mutate(moveToRoom(est.items, editing.id, room), {
+                  onError: (err) => {
+                    void invalidate();
+                    toast.error(toAppError(err).message);
+                  },
+                });
+                setEditing({ ...editing, room });
+                markTouched([editing.id]);
+                toast.success(t('estimate.roomMoved', { room: room ?? t('estimate.noRoom') }));
+              }}
+              className="min-h-11 min-w-0 max-w-full rounded-lg border border-border bg-surface px-3 text-base"
+            >
+              {editRooms.map((r) => (
+                <option key={r.name ?? ''} value={r.name ?? ''}>{r.name ?? t('estimate.noRoom')}</option>
+              ))}
+              {!editRooms.some((r) => r.name === null) && <option value="">{t('estimate.noRoom')}</option>}
+            </select>
+          </div>
         )}
         {editing && (
           <ItemForm

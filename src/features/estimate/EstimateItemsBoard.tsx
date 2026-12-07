@@ -22,6 +22,7 @@ import type { EstimateItemResponse, Trade } from '@/api/types.ts';
 import {
   flatten, ITEM_ID, resolveDrag, SECTION_ID, sectionId, toSections, type Section,
 } from './estimateArrange.ts';
+import { placeRoom, toRooms } from './estimateRooms.ts';
 
 /**
  * Which droppable a drag is over.
@@ -65,17 +66,7 @@ function isUnquantified(item: EstimateItemResponse, signed: boolean): boolean {
   return !signed && item.unit !== 'PERCENT' && Number(item.quantity) === 0;
 }
 
-export function EstimateItemsBoard({
-  items,
-  estimateId,
-  signed,
-  touched,
-  lastTouched,
-  onEdit,
-  onInline,
-  onArrange,
-  selection,
-}: {
+interface BoardProps {
   items: EstimateItemResponse[];
   /** Keys the per-estimate collapse memory in `localStorage`. See `useCollapsedCategories`. */
   estimateId: string;
@@ -99,10 +90,112 @@ export function EstimateItemsBoard({
    * modes that each mean one.
    */
   selection?: Selection;
+  /** «Додати позицію» under a room of a consolidated estimate (V232): the new line goes into it. */
+  onAddInRoom?: (room: string | null) => void;
+}
+
+export function EstimateItemsBoard(props: BoardProps) {
+  const { items, estimateId, signed, selection, onArrange, onAddInRoom } = props;
+  const { t } = useTranslation();
+  // Built once per render: a percentage row names the line it is measured against — in any room.
+  const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+  // Distinct non-null trades in this estimate. NULL rows don't count (see V125 header): NULL means
+  // "we don't know", not a real trade. The badge on category headers appears only when 2+.
+  const showTradeBadges = useMemo(() => {
+    const seen = new Set<Trade>();
+    for (const it of items) {
+      if (it.trade) seen.add(it.trade);
+      if (seen.size >= 2) return true;
+    }
+    return false;
+  }, [items]);
+  // A consolidated estimate is shown as the estimates it was made of (V232): per room its own works
+  // and materials, each still in its categories, and what the room costs. An ordinary estimate has
+  // no rooms and renders exactly as before.
+  const rooms = useMemo(() => toRooms(items), [items]);
+
+  if (!rooms) {
+    return (
+      <ItemsBlock
+        {...props}
+        byId={byId}
+        showTradeBadges={showTradeBadges}
+        startNumber={1}
+        collapseKey={estimateId}
+      />
+    );
+  }
+
+  // Numbering runs 1..N across every room, so the last number is still the estimate's line count.
+  const firstNumbers = rooms.map((_, r) => rooms.slice(0, r).reduce((n, prev) => n + prev.items.length, 1));
+  return (
+    <>
+      {rooms.map((room, r) => {
+        const total = room.items.reduce((sum, i) => sum + i.lineTotal, 0);
+        const name = room.name ?? t('estimate.noRoom');
+        return (
+          <section key={room.name ?? ''} className="mb-6">
+            <div className="mb-3 flex items-baseline justify-between gap-2 border-b-2 border-brand pb-1.5">
+              <h3 className="min-w-0 flex-1 truncate text-base font-extrabold">{name}</h3>
+              <span className="whitespace-nowrap text-sm font-extrabold">{formatMoney(total)}</span>
+            </div>
+            <ItemsBlock
+              {...props}
+              items={room.items}
+              byId={byId}
+              showTradeBadges={showTradeBadges}
+              startNumber={firstNumbers[r]}
+              // Fold memory per room: «Демонтаж» folded in the kitchen stays open in the bathroom.
+              collapseKey={`${estimateId}:room:${room.name ?? ''}`}
+              onArrange={(arranged) => onArrange(placeRoom(rooms, room, arranged))}
+            />
+            {onAddInRoom && !signed && !selection && (
+              <button
+                type="button"
+                onClick={() => onAddInRoom(room.name)}
+                // ml-8: the card column starts past the w-7 grip gutter + gap-1 of every row.
+                className="ml-8 flex min-h-11 w-[calc(100%-2rem)] items-center justify-center gap-2 rounded-xl border border-dashed border-brand py-2.5 text-sm font-semibold text-brand"
+              >
+                {t('estimate.addItemInRoom', { room: name })}
+              </button>
+            )}
+            <div className="mt-2 flex items-baseline justify-between gap-2 border-t border-border pt-2 pl-8 text-sm font-bold">
+              <span className="min-w-0 truncate">{t('estimate.roomTotal', { room: name })}</span>
+              <span className="whitespace-nowrap">{formatMoney(total)}</span>
+            </div>
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
+/**
+ * One set of lines — the whole estimate, or one room of a consolidated one — split into works and
+ * materials and into their category sections, rearrangeable by dragging.
+ */
+function ItemsBlock({
+  items,
+  signed,
+  touched,
+  lastTouched,
+  onEdit,
+  onInline,
+  onArrange,
+  selection,
+  byId,
+  showTradeBadges,
+  startNumber,
+  collapseKey,
+}: BoardProps & {
+  byId: Map<string, EstimateItemResponse>;
+  showTradeBadges: boolean;
+  /** Position number of this block's first line, counted from the top of the whole estimate. */
+  startNumber: number;
+  /** Keys the collapse memory — the estimate, or one room of it. */
+  collapseKey: string;
 }) {
   const { t } = useTranslation();
-  // Built once per render: a percentage row names the line it is measured against.
-  const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   // Split by TYPE first, like the PDF's РОБОТИ / МАТЕРІАЛИ sections. Each type gets its OWN
   // DndContext below, which is what makes the works↔materials boundary impossible to cross by
   // dragging: a drag started in one context can only ever drop on that context's droppables, so a
@@ -139,18 +232,7 @@ export function EstimateItemsBoard({
   // catalog is works-only) reads exactly as before, no «РОБОТИ» banner over a single block.
   const bothTypes = works.length > 0 && materials.length > 0;
 
-  // Distinct non-null trades in this estimate. NULL rows don't count (see V125 header): NULL means
-  // "we don't know", not a real trade. The badge on category headers appears only when 2+.
-  const showTradeBadges = useMemo(() => {
-    const seen = new Set<Trade>();
-    for (const it of items) {
-      if (it.trade) seen.add(it.trade);
-      if (seen.size >= 2) return true;
-    }
-    return false;
-  }, [items]);
-
-  const collapse = useCollapsedCategories(estimateId);
+  const collapse = useCollapsedCategories(collapseKey);
 
   return (
     <>
@@ -158,7 +240,7 @@ export function EstimateItemsBoard({
         <TypeGroup
           heading={bothTypes ? t('estimate.works') : null}
           sections={worksSections}
-          startNumber={1}
+          startNumber={startNumber}
           signed={signed}
           touched={touched}
           lastTouched={lastTouched}
@@ -175,7 +257,7 @@ export function EstimateItemsBoard({
         <TypeGroup
           heading={bothTypes ? t('estimate.materials') : null}
           sections={materialsSections}
-          startNumber={works.length + 1}
+          startNumber={startNumber + works.length}
           signed={signed}
           touched={touched}
           lastTouched={lastTouched}

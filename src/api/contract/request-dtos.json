@@ -6,6 +6,7 @@
     "catalogItemId": "string",
     "id": "string?",
     "quantity": "number",
+    "room": "string?",
     "sortOrder": "number?"
   },
   "AddTemplatesRequest": {
@@ -187,6 +188,7 @@
   },
   "EstimateItemFromCatalogRequest": {
     "quantity": "number",
+    "room": "string?",
     "sortOrder": "number?"
   },
   "EstimateItemRequest": {
@@ -200,6 +202,7 @@
     "percentBaseKind": "string?",
     "quantity": "number",
     "quantityManual": "boolean?",
+    "room": "string?",
     "sortOrder": "number?",
     "type": "string",
     "unit": "string",
@@ -218,7 +221,8 @@
   },
   "EstimateItemsOrderRequest.Line": {
     "category": "string?",
-    "id": "string"
+    "id": "string",
+    "room": "string?"
   },
   "EstimateUpdateRequest": {
     "name": "string?",

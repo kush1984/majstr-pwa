@@ -19,6 +19,7 @@ export function AddItemSheet({
   siblings = [],
   objectId,
   nextSortOrder,
+  room,
   open,
   onClose,
   onAdded,
@@ -30,6 +31,9 @@ export function AddItemSheet({
   /** The object (project) id — enables "Вибрати з замірів" in the manual tab. */
   objectId?: string;
   nextSortOrder: number;
+  /** The room of a consolidated estimate the new lines go into (V232) — the room whose «Додати
+   *  позицію» was tapped. Absent = no room. */
+  room?: string | null;
   open: boolean;
   onClose: () => void;
   /** Ids of the lines just added, so the editor can highlight them for the session. */
@@ -52,7 +56,8 @@ export function AddItemSheet({
       open={open}
       onClose={close}
       size="lg"
-      title={catalogPrompt ? t('estimate.saveToCatalogTitle') : t('estimate.addItemTitle')}
+      title={catalogPrompt ? t('estimate.saveToCatalogTitle')
+        : room ? `${t('estimate.addItemTitle')} · ${room}` : t('estimate.addItemTitle')}
     >
       {catalogPrompt ? (
         <SaveToCatalogPrompt item={catalogPrompt} onClose={close} />
@@ -71,6 +76,7 @@ export function AddItemSheet({
                   catalogItemId: item.id,
                   quantity: 1,
                   sortOrder: nextSortOrder + i,
+                  ...(room ? { room } : {}),
                 }));
                 await batch.mutateAsync(items);
                 onAdded?.(items.map((x) => x.id));
@@ -87,7 +93,9 @@ export function AddItemSheet({
               submitting={addItem.isPending}
               onSubmit={async (req, offerCatalog) => {
                 try {
-                  const created = await addItem.mutateAsync({ ...req, sortOrder: nextSortOrder });
+                  const created = await addItem.mutateAsync({
+                    ...req, sortOrder: nextSortOrder, ...(room ? { room } : {}),
+                  });
                   onAdded?.([created.id]);
                   toast.success(t('estimate.itemAdded'));
                   // Offer to save a genuinely new manual item to the catalog (not

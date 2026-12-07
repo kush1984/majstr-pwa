@@ -294,6 +294,7 @@ export function useAddItem(estimateId: string) {
             closedByActs: null,
             note: req.note?.trim() || null,
             noteVisible: req.noteVisible ?? true,
+            room: req.room?.trim() || null,
           };
           patchEstimate(qc, estimateId, (items) => [...items, item]);
           return item;
@@ -330,7 +331,10 @@ export function useAddItemFromCatalog(estimateId: string) {
         cancel: cancelEstimate(qc, estimateId),
         onOnlineSuccess: invalidate,
         optimistic: () => patchEstimateWithCatalogLines(qc, estimateId, [
-          { id, catalogItemId: args.catalogItemId, quantity: args.req.quantity, sortOrder: args.req.sortOrder },
+          {
+            id, catalogItemId: args.catalogItemId, quantity: args.req.quantity, sortOrder: args.req.sortOrder,
+            room: args.req.room,
+          },
         ]),
       });
     },
@@ -402,6 +406,7 @@ function patchEstimateWithCatalogLines(
         // The position's comment rides along, as the server copies it (V207).
         note: src.note ?? null,
         noteVisible: true,
+        room: e.room?.trim() || null,
         lineTotal: 0, // patchEstimate re-derives every lineTotal and the subtotals
         sortOrder: e.sortOrder ?? 0,
         measurementRefs: [],
@@ -430,6 +435,8 @@ export function useUpdateItem(estimateId: string) {
       // A comment he wrote replaces the library's hint for good (V208).
       description: req.note === undefined ? i.description : null,
       noteVisible: req.noteVisible ?? i.noteVisible,
+      // Absent = stays in its room, '' = out of every room — as the server reads it (V232).
+      room: req.room === undefined ? i.room : (req.room.trim() || null),
     } : i)));
   };
   const mutationKey = ['estimate-item-update', estimateId];
@@ -484,7 +491,9 @@ export function useReorderItems(estimateId: string) {
     networkMode: 'always',
     mutationFn: (arranged: EstimateItemResponse[]): Promise<void> => {
       const req: EstimateItemsOrderRequest = {
-        items: arranged.map((i) => ({ id: i.id, category: i.category })),
+        // The room rides along too (V232): a line moved to another room is the same one request.
+        // '' = out of every room; every line states its own, so nothing is left to guess.
+        items: arranged.map((i) => ({ id: i.id, category: i.category, room: i.room ?? '' })),
       };
       return offlineMutate<void>({
         entity: 'estimateItemOrder', entityId: estimateId, type: 'update',
