@@ -161,7 +161,7 @@ describe('CashFlowPage', () => {
    * Objects and «особисте» apart (master's ask): a job's rows fold under that object's line with
    * what it earned, his own rows sit in their own block — never one mixed list.
    */
-  it('splits the rows into objects and «Особисте», each object folded under its line', async () => {
+  it('splits the rows into objects and «Без обʼєкта», each object folded under its line', async () => {
     vi.mocked(cashApi.flow).mockResolvedValue(flow({
       entries: [
         entry({ note: 'Робочий одяг', amount: 800 }),
@@ -173,7 +173,7 @@ describe('CashFlowPage', () => {
 
     renderPage();
 
-    expect(await screen.findByText(/Особисте$/)).toBeTruthy();
+    expect(await screen.findByText(/Без обʼєкта$/)).toBeTruthy();
     expect(screen.getByText('Робочий одяг')).toBeTruthy();
     // The object's line carries what it earned; its rows wait for a tap.
     const line = screen.getByRole('button', { name: /Квартира на Лесі/ });
@@ -439,7 +439,7 @@ describe('CashFlowPage', () => {
     expect(screen.queryByText('Без обʼєкта')).toBeNull();
     // No category either — «Аванс» here was read as a client's advance; the sheet says where that goes.
     expect(screen.queryByRole('button', { name: 'Аванс' })).toBeNull();
-    expect(screen.getByText(/до обʼєктів вони не потрапляють/)).toBeTruthy();
+    expect(screen.getByText(/Тут — гроші без обʼєкта/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Витратив' }));
     expect(screen.queryByRole('button', { name: 'Пальне' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Отримав' }));

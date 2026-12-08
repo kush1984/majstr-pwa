@@ -521,7 +521,7 @@ function PersonalBlock({ total, rows, onOpenRow }: {
   return (
     <section className="mb-4 overflow-hidden rounded-card border border-border bg-surface">
       <p className="flex items-baseline justify-between gap-2 border-b border-border bg-brand-soft px-3.5 py-2.5">
-        <span className="text-xs font-bold uppercase tracking-wide text-primary">👤 {t('cash.personalTitle')}</span>
+        <span className="text-xs font-bold uppercase tracking-wide text-primary">🧰 {t('cash.personalTitle')}</span>
         {total && (
           <span className="font-mono text-sm font-bold tabular-nums text-primary">{formatMoney(total.earned)}</span>
         )}
