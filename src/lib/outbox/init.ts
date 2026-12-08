@@ -1,3 +1,8 @@
+import {
+  PHOTO_MARKUP_ENTITY, type PhotoMarkupOpPayload, type PhotoMarkupRemoveOpPayload, replayPhotoMarkup,
+} from '@/features/photos/markup/offlineMarkup.ts';
+import { photoMarkupApi } from '@/api/photoMarkup.ts';
+import { PROJECT_PHOTO_ENTITY, type ProjectPhotoOpPayload, replayProjectPhoto } from '@/features/photos/offlinePhotos.ts';
 import type { QueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { flushOutbox, initSyncStatus, registerOutboxHandler, releaseBlockedTemplateLines, setOutboxErrorClassifier, shouldRefetchAfterFlush, startOutboxSync } from './outbox.ts';
@@ -432,6 +437,26 @@ export function initOutbox(qc: QueryClient): () => void {
     });
   });
 
+  // An object photo taken offline (O6). CREATE only — a queued photo is deleted by dropping its op.
+  // Its id is the phone's and the server keeps it (X-Entity-Uuid), so a replay of one that already
+  // landed comes back as that photo, and a markup queued for it (same entityId, later seq) waits.
+  registerOutboxHandler(PROJECT_PHOTO_ENTITY, async (op) => {
+    if (op.type !== 'create') throw new Error(`projectPhoto: unsupported op type "${op.type}"`);
+    await replayProjectPhoto(op.entityId, op.payload as ProjectPhotoOpPayload);
+  });
+
+  // «Розмітка на фото» (V233): one op per photo, the last save only (enqueueLatest). A PUT that
+  // replaces, so a replay that already landed lands the same markup again — no harm.
+  // A queued removal is a DELETE (idempotent on the server); whichever is queued replaced the rest.
+  registerOutboxHandler(PHOTO_MARKUP_ENTITY, async (op) => {
+    if (op.type === 'delete') {
+      const p = op.payload as PhotoMarkupRemoveOpPayload;
+      await photoMarkupApi.remove(p.projectId, p.photoId);
+      return;
+    }
+    await replayPhotoMarkup(op.payload as PhotoMarkupOpPayload);
+  });
+
   // Classify replay failures: a NETWORK blip / 5xx / 429 retries; a permanent 4xx blocks the op for
   // a user decision — a 403 with a *_LIMIT_REACHED code means "over the FREE limit → offer PRO".
   setOutboxErrorClassifier((e) => {
@@ -445,7 +470,11 @@ export function initOutbox(qc: QueryClient): () => void {
         const code = (e.response.data as { code?: string } | undefined)?.code ?? '';
         // A view-only object (iteration-read-only-objects) is the same decision as a cap — PRO, or
         // drop the change; retrying it eight times would only end in «stuck».
-        return code.includes('LIMIT') || code === 'OBJECT_READ_ONLY' ? 'limit' : 'retry';
+        if (code.includes('LIMIT') || code === 'OBJECT_READ_ONLY') return 'limit';
+        // The admin switched a beta off (photo markup): retrying eight times cannot change that —
+        // it is refused at once and shown in the sync sheet.
+        if (code === 'BETA_NOT_ENABLED') return 'other';
+        return 'retry';
       }
       if (s >= 400 && s < 500 && s !== 408 && s !== 429) {
         const code = (e.response.data as { code?: string } | undefined)?.code ?? '';

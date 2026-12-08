@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
 import { LoginPage } from '@/features/auth/LoginPage.tsx';
 import { RegisterPage } from '@/features/auth/RegisterPage.tsx';
@@ -28,6 +29,9 @@ import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage.tsx';
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage.tsx';
 import { PrivacyPage } from '@/features/legal/PrivacyPage.tsx';
 import { BillingReturnPage } from '@/features/billing/BillingReturnPage.tsx';
+// «Розмітка на фото» (beta) is its own chunk: a canvas editor most masters never open must not
+// grow the main bundle that every one of them downloads (open-questions: main chunk past 2 MB).
+const PhotoMarkupPage = lazy(() => import('@/features/photos/markup/PhotoMarkupPage.tsx'));
 import { ProtectedRoute, PublicOnlyRoute } from './ProtectedRoute.tsx';
 import { tokens } from '@/lib/tokens.ts';
 import { routes } from '@/lib/config.ts';
@@ -141,6 +145,11 @@ export const appRoutes: RouteObject[] = [
       // «Чеки обʼєкта» (V129) — the step straight after the shop, and its own screen for the same
       // reason the list is: one job, one gesture, no tab to hunt for.
       { path: '/receipts/:projectId', element: <ProjectReceiptsPage /> },
+      // «Розмітка на фото» (V233, beta) — full screen over the photo, its own back and «Готово».
+      {
+        path: '/projects/:projectId/photos/:photoId/markup',
+        element: <Suspense fallback={null}><PhotoMarkupPage /></Suspense>,
+      },
       // «Мої гроші» (V135) — the master's own cash movement. Full-screen, and reached from a
       // one-line strip on the home screen rather than a sixth bottom-nav icon.
       { path: routes.cash, element: <CashFlowPage /> },

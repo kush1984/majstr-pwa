@@ -16,6 +16,12 @@ export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
+      screens: {
+        // A phone turned sideways (the photo-markup editor moves its bar to the right edge there).
+        // A raw query, not a width: a landscape phone is WIDER than `sm`, so width alone cannot tell it
+        // from a tablet or a desktop.
+        'phone-land': { raw: '(orientation: landscape) and (max-height: 540px)' },
+      },
       colors: {
         // Brand accent (construction orange). DEFAULT + named soft variants,
         // plus the numeric rungs older auth components already reference.

@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { photosApi } from '@/api/photos.ts';
 import type { PhotoSource, PhotoVisibility } from '@/api/types.ts';
+import { newUuid } from '@/lib/uuid.ts';
+import { addProjectPhoto } from './offlinePhotos.ts';
 
 /** Exported so the offline prefetch primes the SAME key this hook reads. */
 export const PHOTOS_KEY = (projectId: string) => ['project-photos', projectId] as const;
@@ -15,18 +17,19 @@ export function usePhotos(projectId: string, enabled = true) {
   });
 }
 
+/**
+ * The Фото tab's upload: over the network when there is one, onto the phone (the outbox, O6) when
+ * there is not — `queued` says which. The photo's id is chosen here, so a queued one can be drawn on
+ * before it lands.
+ */
 export function useUploadPhoto(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { file: File; source: PhotoSource; caption?: string; estimateId?: string;
-                         folder?: string | null }) =>
-      photosApi.upload(projectId, vars.file, {
-        source: vars.source,
-        caption: vars.caption,
-        estimateId: vars.estimateId,
-        folder: vars.folder,
-      }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: key(projectId) }),
+    mutationFn: (vars: { file: File; source: PhotoSource; folder: string | null }) =>
+      addProjectPhoto(projectId, { id: newUuid(), file: vars.file, source: vars.source, folder: vars.folder }),
+    onSuccess: (saved) => {
+      if (!saved.queued) void qc.invalidateQueries({ queryKey: key(projectId) });
+    },
   });
 }
 

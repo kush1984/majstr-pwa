@@ -632,6 +632,20 @@ describe('ActEditorPage — the advance field explains itself', () => {
     expect(payable.textContent?.replace(/\s+/g, ' ')).toContain(moneyExact(0));
   });
 
+  it('offers the work advance the server sends, not less by the client’s material money', async () => {
+    // `acts.received` is already work-only server-side. 10 000 ₴ завдаток + 5 000 ₴ «на матеріал»
+    // arrives as received 10 000 / refundApplied 5 000 — subtracting the refund again offered 5 000.
+    vi.mocked(economyApi.economy).mockResolvedValue({
+      ...economy(0, 10000),
+      materials: { reimbursable: 3200, refundApplied: 5000, outstanding: -1800, receiptCount: 1, unpricedCount: 0 },
+    });
+    renderEditor();
+    await screen.findByText('Шпаклювання стін');
+
+    const hint = await screen.findByText(/Клієнт уже заплатив наперед/);
+    expect(hint.textContent?.replace(/\s+/g, ' ')).toContain(money(10000));
+  });
+
   it('says plainly when there is no advance to credit', async () => {
     renderEditor(); // default economy: the client has paid nothing
     await screen.findByText('Шпаклювання стін');

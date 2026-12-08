@@ -87,6 +87,9 @@ export interface UserResponse {
   /** The number he shared with the Telegram bot (V226) — for us to reach him, NEVER printed. Offered as
    *  the profile phone while that is empty; only his tap copies it. */
   contactPhone?: string | null;
+  /** «Розмітка на фото» is open to him — PRO/TEAM by plan, or the admin's beta flag (V233,
+   *  `PhotoMarkupAccess`). Absent = off. */
+  betaPhotoMarkup?: boolean;
 }
 
 /** How a work act's number is displayed — «7» vs «7/2026». */
@@ -1660,7 +1663,33 @@ export interface ProjectPhotoResponse {
    *  and sends the bearer token — the storage key is never exposed. */
   fileUrl: string;
   createdAt: string;
+  /** The markup's composite (V233, «Розмітка на фото»): what the client sees in place of the photo,
+   *  and what the tab shows. Absent = no markup. Carries `?v=` so an edit shows at once. */
+  markupUrl?: string | null;
+  /** «Приховані роботи» is on for its markup. */
+  hiddenWorks?: boolean;
 }
+
+/** A photo that goes with an act (V234, «Фото до акта»), as the client is shown it. `fileUrl` is the
+ *  owner's authenticated door, with a `?v=` that changes with the picture. */
+export interface WorkActPhotoResponse {
+  photoId: string;
+  caption?: string | null;
+  hiddenWorks: boolean;
+  fileUrl: string;
+}
+
+/** A photo's markup for its owner (V233). `layer` is `markupModel.ts`'s document, read back as is. */
+export interface PhotoMarkupResponse {
+  photoId: string;
+  layer: unknown;
+  hiddenWorks: boolean;
+  compositeUrl?: string | null;
+  version?: number | null;
+  updatedAt: string;
+}
+
+export type BetaFeature = 'PHOTO_MARKUP';
 
 // ---------------------------------------------------------------------------
 // Object notes — free text + optional title/phone a master keeps against an object.
@@ -1824,6 +1853,21 @@ export interface WorkActReceiptResponse {
    *  directions: the object's list points here, this points back. */
   duplicateOf?: ReceiptDuplicateRef | null;
   sortOrder: number;
+  /** The object receipt this paper was TAKEN from (V235, «Взяти з чеків обʼєкта»), or the one he
+   *  confirmed as its twin. After the copy the act's row is the billing truth — no sync either way. */
+  sourceProjectReceiptId?: string | null;
+  /** Object receipts that may be this paper photographed again — a question, never a link. */
+  possibleTwins?: WorkActReceiptPossibleTwin[];
+}
+
+/** «Схоже, цей чек уже є в чеках обʼєкта … — це він?» (V235): same sum, ±3 days, no code on either side. */
+export interface WorkActReceiptPossibleTwin {
+  projectReceiptId: string;
+  label: string;
+  amount: number;
+  /** The paper's date, else the day it was filed. */
+  date: string;
+  reimbursable: boolean;
 }
 
 /**
@@ -1872,6 +1916,10 @@ export interface ProjectReceiptResponse {
    *  and a debt shown in two places gets asked for twice. The row stays, saying where it went. */
   billedOnActId?: string | null;
   billedOnActNumber?: string | null;
+  /** Taken into a not-yet-signed act (V235): «В акті № N (ще не підписаний)». With `billedOnActId`
+   *  also absent, the receipt can still be taken into an act. */
+  inOpenActId?: string | null;
+  inOpenActNumber?: string | null;
   sortOrder: number;
   /** SHARED = the object's photos link shows this paper to the client (V231). Optional until every
    *  server answers with it; absent reads as PRIVATE. */

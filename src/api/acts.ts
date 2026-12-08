@@ -6,6 +6,7 @@ import type {
   ActProgressResponse,
   WorkActCreateRequest,
   WorkActItemsRequest,
+  WorkActPhotoResponse,
   WorkActReceiptRequest,
   WorkActReceiptResponse,
   WorkActResponse,
@@ -135,6 +136,21 @@ export const actsApi = {
       .then((r) => r.data);
   },
 
+  /** «Взяти з чеків обʼєкта» (V235): a copy of the object receipt, with its own copy of the photo. */
+  addReceiptFromObject(actId: string, projectReceiptId: string, id?: string): Promise<WorkActReceiptResponse> {
+    return api
+      .post<WorkActReceiptResponse>(`/api/acts/${actId}/receipts/from-object`, { projectReceiptId },
+        id ? { headers: { 'X-Entity-Uuid': id } } : undefined)
+      .then((r) => r.data);
+  },
+
+  /** «Так, це він» (the object receipt's id) or «Ні, інший» (null) — the possible-twin question. */
+  answerReceiptTwin(actId: string, receiptId: string, projectReceiptId: string | null): Promise<WorkActReceiptResponse> {
+    return api
+      .put<WorkActReceiptResponse>(`/api/acts/${actId}/receipts/${receiptId}/twin`, { projectReceiptId })
+      .then((r) => r.data);
+  },
+
   updateReceipt(actId: string, receiptId: string, req: WorkActReceiptRequest): Promise<WorkActReceiptResponse> {
     return api
       .patch<WorkActReceiptResponse>(`/api/acts/${actId}/receipts/${receiptId}`, req)
@@ -148,6 +164,16 @@ export const actsApi = {
   /** Path of a receipt photo — fed to photosApi.fetchBlobUrl, which carries the bearer token. */
   receiptFileUrl(actId: string, receiptId: string): string {
     return `/api/acts/${actId}/receipts/${receiptId}/file`;
+  },
+
+  /** «Фото до акта» (V234): the photos that go with the act (a signed act: its signature's copies). */
+  photos(actId: string): Promise<WorkActPhotoResponse[]> {
+    return api.get<WorkActPhotoResponse[]>(`/api/acts/${actId}/photos`).then((r) => r.data);
+  },
+
+  /** Replaces the whole list, in this order; an empty list takes them all off. */
+  setPhotos(actId: string, photoIds: string[]): Promise<WorkActPhotoResponse[]> {
+    return api.put<WorkActPhotoResponse[]>(`/api/acts/${actId}/photos`, { photoIds }).then((r) => r.data);
   },
 
   /** Owner-side status move: SENT→DRAFT (recall), SENT→REJECTED (client declined), REJECTED→DRAFT. */

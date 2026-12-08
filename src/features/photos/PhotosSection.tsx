@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Spinner } from '@/components/Spinner.tsx';
 import { Fab } from '@/components/Fab.tsx';
@@ -10,7 +11,6 @@ import { Button } from '@/components/Button.tsx';
 import { UpgradeBanner } from '@/components/UpgradeBanner.tsx';
 import { usePlanLimits, isAtLimit, objectCaps } from '@/features/plan/usePlanLimits.ts';
 import { toast } from '@/hooks/useToast.ts';
-import { useOnlineGuard } from '@/hooks/useOnlineGuard.ts';
 import { toAppError } from '@/api/errors.ts';
 import { downscaleImage } from '@/lib/image.ts';
 import { cn } from '@/lib/cn.ts';
@@ -20,6 +20,8 @@ import {
 } from './usePhotos.ts';
 import { AuthPhoto, PhotoLightbox } from './PhotoView.tsx';
 import { PhotosLinkSheet } from './PhotosLinkSheet.tsx';
+import { useMe } from '@/features/auth/useMe.ts';
+import { dropQueuedPhoto, type QueuedPhoto, useQueuedPhotos } from './offlinePhotos.ts';
 import type { ProjectPhotoResponse } from '@/api/types.ts';
 
 const MAX_BYTES = 10 * 1024 * 1024; // pre-check on the original; downscale shrinks it further
@@ -53,10 +55,11 @@ type FolderKey = string | null;
 /** `readOnly`: a view-only object (iteration-read-only-objects) — its photos are shown, none added. */
 export function PhotosSection({ projectId, paid, readOnly = false }: { projectId: string; paid?: boolean; readOnly?: boolean }) {
   const { t } = useTranslation();
-  const { online } = useOnlineGuard(); // photo uploads have no offline queue yet
   const [linkOpen, setLinkOpen] = useState(false);
   const photos = usePhotos(projectId);
   const upload = useUploadPhoto(projectId);
+  // Photos taken with no signal (O6): on the phone, shown in their folder until they land.
+  const queued = useQueuedPhotos(projectId);
   const limits = usePlanLimits();
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
@@ -73,18 +76,29 @@ export function PhotosSection({ projectId, paid, readOnly = false }: { projectId
   const createFolder = useCreatePhotoFolder(projectId);
   const deleteFolder = useDeletePhotoFolder(projectId);
   const setFolder = useSetPhotoFolder(projectId);
+  // «Розмітка на фото» (V233): PRO/TEAM or the admin's beta flag (`/me`); for everyone else this tab
+  // is exactly what it was. Not on a view-only object: drawing is a content write. Not on a receipt
+  // either — a till slip has nothing to measure (owner, 2026-12-07).
+  const me = useMe();
+  const markup = Boolean(me.data?.betaPhotoMarkup) && !readOnly;
+  const navigate = useNavigate();
+  const openMarkup = (photoId: string) => { void navigate(`/projects/${projectId}/photos/${photoId}/markup`); };
 
   const all = photos.data ?? [];
+  const waiting = queued.photos.filter((q) => !all.some((p) => p.id === q.id));
   // Which folder a photo sits in decides nothing about the CAP: that stays per source across the
-  // whole object, because that is what the server counts.
-  const manualCount = all.filter((p) => p.source === 'MANUAL').length;
-  const receiptCount = all.filter((p) => p.source === 'RECEIPT').length;
+  // whole object, because that is what the server counts — the queued ones included, which it will.
+  const manualCount = all.filter((p) => p.source === 'MANUAL').length
+    + waiting.filter((q) => q.payload.source === 'MANUAL').length;
+  const receiptCount = all.filter((p) => p.source === 'RECEIPT').length
+    + waiting.filter((q) => q.payload.source === 'RECEIPT').length;
   // A one-off paid object (V214) takes PRO's caps.
   const caps = objectCaps(limits.data, paid);
   const atPhotoLimit = isAtLimit(manualCount, caps.maxPhotosPerObject);
   const atReceiptLimit = isAtLimit(receiptCount, caps.maxReceiptPhotosPerObject);
 
   const inFolder = (key: FolderKey) => all.filter((p) => (p.folder ?? null) === key);
+  const queuedIn = (key: FolderKey) => waiting.filter((q) => (q.payload.folder || null) === key);
   // Every folder wears the same plain folder icon — «Чеки» is a folder, not a special widget.
   const folderList: { key: FolderKey; label: string; folderId?: string }[] = [
     { key: RECEIPTS, label: t('photos.receiptsFolderTitle') },
@@ -94,6 +108,7 @@ export function PhotosSection({ projectId, paid, readOnly = false }: { projectId
 
   const current = open ? folderList.find((f) => f.key === open.key) ?? null : null;
   const currentPhotos = open ? inFolder(open.key) : [];
+  const currentQueued = open ? queuedIn(open.key) : [];
   const uploadsAreReceipts = open?.key === RECEIPTS;
   const atLimit = uploadsAreReceipts ? atReceiptLimit : atPhotoLimit;
 
@@ -126,10 +141,6 @@ export function PhotosSection({ projectId, paid, readOnly = false }: { projectId
   ) => {
     const picked = Array.from(list ?? []);
     if (picked.length === 0) return;
-    if (!online) {
-      toast.error(t('offline.needConnection'));
-      return;
-    }
     const used = target.source === 'RECEIPT' ? receiptCount : manualCount;
     const cap = target.source === 'RECEIPT' ? caps.maxReceiptPhotosPerObject : caps.maxPhotosPerObject;
     const room = cap == null ? picked.length : Math.max(0, cap - used);
@@ -139,6 +150,7 @@ export function PhotosSection({ projectId, paid, readOnly = false }: { projectId
     }
     const files = picked.slice(0, room);
     const added: ProjectPhotoResponse[] = [];
+    let kept = 0; // on the phone, waiting for a signal
     let failed = 0;
     let lastError = '';
     setProgress({ done: 0, total: files.length });
@@ -150,7 +162,9 @@ export function PhotosSection({ projectId, paid, readOnly = false }: { projectId
           lastError = ready;
         } else {
           try {
-            added.push(await upload.mutateAsync({ file: ready, ...target }));
+            const saved = await upload.mutateAsync({ file: ready, ...target });
+            added.push(saved.row);
+            if (saved.queued) kept++;
           } catch (err) {
             failed++;
             lastError = toAppError(err).message;
@@ -161,7 +175,19 @@ export function PhotosSection({ projectId, paid, readOnly = false }: { projectId
     } finally {
       setProgress(null);
     }
-    if (added.length > 0) onDone(added);
+    if (kept > 0) {
+      queued.refresh();
+      // Said once, plainly: the photo is safe, and it goes by itself.
+      if (added.length === 1 && markup && target.source === 'MANUAL') {
+        toast.success(t('photos.keptOnPhone', { count: kept }), {
+          action: { label: t('markup.addAction'), onClick: () => openMarkup(added[0].id) },
+        });
+      } else {
+        toast.success(t('photos.keptOnPhone', { count: kept }));
+      }
+    } else if (added.length > 0) {
+      onDone(added);
+    }
     if (failed > 0) {
       toast.error(files.length === 1 ? lastError : t('photos.someFailed', { count: failed, reason: lastError }));
     }
@@ -174,6 +200,11 @@ export function PhotosSection({ projectId, paid, readOnly = false }: { projectId
   const onPick = (list: FileList | null) => {
     if (!open) return;
     void uploadAll(list, { source: uploadsAreReceipts ? 'RECEIPT' : 'MANUAL', folder: open.key }, (added) => {
+      // Straight after the photo: «Додати розміри?» — one button in the toast, gone if ignored.
+      if (markup && added.length === 1 && !uploadsAreReceipts) {
+        toast.success(t('markup.addPrompt'), { action: { label: t('markup.addAction'), onClick: () => openMarkup(added[0].id) } });
+        return;
+      }
       toast.success(added.length === 1 ? t('photos.uploaded') : t('photos.uploadedMany', { count: added.length }));
     });
   };
@@ -182,7 +213,9 @@ export function PhotosSection({ projectId, paid, readOnly = false }: { projectId
   const onPickToOther = (list: FileList | null) => {
     void uploadAll(list, { source: 'MANUAL', folder: null }, (added) => {
       // «Перемістити» re-files ONE photo; for a batch the way on is the folder itself.
-      if (added.length === 1) {
+      if (added.length === 1 && markup) {
+        toast.success(t('markup.addPrompt'), { action: { label: t('markup.addAction'), onClick: () => openMarkup(added[0].id) } });
+      } else if (added.length === 1) {
         toast.success(t('photos.addedToOther'), {
           action: { label: t('photos.moveToFolder'), onClick: () => setMoving(added[0]) },
         });
@@ -238,7 +271,7 @@ export function PhotosSection({ projectId, paid, readOnly = false }: { projectId
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold text-primary">{f.label}</span>
                     <span className="block text-[12px] text-muted">
-                      {t('photos.folderCount', { n: inFolder(f.key).length })}
+                      {t('photos.folderCount', { n: inFolder(f.key).length + queuedIn(f.key).length })}
                     </span>
                   </span>
                   <span className="text-faint" aria-hidden="true">›</span>
@@ -350,10 +383,18 @@ export function PhotosSection({ projectId, paid, readOnly = false }: { projectId
             </div>
           )}
 
-          {currentPhotos.length === 0 ? (
+          {currentPhotos.length === 0 && currentQueued.length === 0 ? (
             <EmptyState icon="📷" title={t('photos.emptyTitle')} text={t('photos.folderEmpty')} />
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {currentQueued.map((q) => (
+                <QueuedPhotoTile
+                  key={q.id}
+                  photo={q}
+                  onMarkup={markup && !uploadsAreReceipts ? () => openMarkup(q.id) : undefined}
+                  onDelete={() => { void dropQueuedPhoto(q.id).then(() => queued.refresh()); }}
+                />
+              ))}
               {currentPhotos.map((photo, i) => (
                 <PhotoTile
                   key={photo.id}
@@ -362,6 +403,7 @@ export function PhotosSection({ projectId, paid, readOnly = false }: { projectId
                   onView={() => setViewIndex(i)}
                   onDelete={() => setDeleting(photo)}
                   onMove={() => setMoving(photo)}
+                  onMarkup={markup && !uploadsAreReceipts && photo.source !== 'RECEIPT' ? () => openMarkup(photo.id) : undefined}
                 />
               ))}
             </div>
@@ -406,7 +448,8 @@ export function PhotosSection({ projectId, paid, readOnly = false }: { projectId
 
       {viewIndex !== null && currentPhotos[viewIndex] && (
         <PhotoLightbox
-          list={currentPhotos}
+          // A drawn-on photo is looked at as drawn — the same picture the client gets.
+          list={currentPhotos.map((p) => (p.markupUrl ? { ...p, fileUrl: p.markupUrl } : p))}
           index={viewIndex}
           onIndex={setViewIndex}
           onClose={() => setViewIndex(null)}
@@ -449,12 +492,15 @@ function PhotoTile({
   onView,
   onDelete,
   onMove,
+  onMarkup,
 }: {
   projectId: string;
   photo: ProjectPhotoResponse;
   onView: () => void;
   onDelete: () => void;
   onMove: () => void;
+  /** The beta's door; absent = no markup for this master. */
+  onMarkup?: () => void;
 }) {
   const { t } = useTranslation();
   const setVisibility = useSetPhotoVisibility(projectId);
@@ -470,7 +516,14 @@ function PhotoTile({
 
   return (
     <div className="overflow-hidden rounded-card border border-border bg-surface">
-      <AuthPhoto fileUrl={photo.fileUrl} alt={photo.caption ?? t('photos.title')} onView={onView} />
+      <div className="relative">
+        <AuthPhoto fileUrl={photo.markupUrl ?? photo.fileUrl} alt={photo.caption ?? t('photos.title')} onView={onView} />
+        {photo.markupUrl && (
+          <span className="pointer-events-none absolute left-1.5 top-1.5 rounded-full bg-black/65 px-2 py-0.5 text-[11px] font-semibold text-white">
+            {photo.hiddenWorks ? `🔒 ${t('markup.hiddenBadge')}` : `📐 ${t('markup.hasMarkup')}`}
+          </span>
+        )}
+      </div>
       <div className="p-2">
         {isReceipt && (
           <p className="truncate text-[11px] text-muted">
@@ -489,6 +542,15 @@ function PhotoTile({
         >
           {shared ? t('photos.shownToClient') : t('photos.showToClient')}
         </button>
+        {onMarkup && (
+          <button
+            type="button"
+            onClick={onMarkup}
+            className="mt-1 w-full rounded-lg bg-surface-sunken px-2 py-1.5 text-[12px] font-semibold text-primary"
+          >
+            📐 {t('markup.open')}
+          </button>
+        )}
         <button
           type="button"
           onClick={onMove}
@@ -496,6 +558,56 @@ function PhotoTile({
         >
           📁 {t('photos.moveToFolder')}
         </button>
+        <button
+          type="button"
+          onClick={onDelete}
+          aria-label={t('common.delete')}
+          className="mt-1 w-full text-[11px] text-faint hover:text-danger"
+        >
+          🗑 {t('common.delete')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A photo still on the phone (O6). Its own picture from the queue, a plain «waiting» badge, and only
+ * what works before it lands: drawing on it, and deleting it (which drops it from the queue).
+ */
+function QueuedPhotoTile({ photo, onMarkup, onDelete }: {
+  photo: QueuedPhoto;
+  onMarkup?: () => void;
+  onDelete: () => void;
+}) {
+  const { t } = useTranslation();
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const u = URL.createObjectURL(photo.file);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [photo.file]);
+  return (
+    <div className="overflow-hidden rounded-card border border-border bg-surface">
+      <div className="relative">
+        {url
+          ? <img src={url} alt={t('photos.title')} className="aspect-square w-full object-cover" />
+          : <div className="aspect-square bg-surface-sunken" />}
+        <span className={cn('pointer-events-none absolute left-1.5 top-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white',
+          photo.refused ? 'bg-danger' : 'bg-black/65')}>
+          {photo.refused ? `⚠️ ${t('photos.queuedRefused')}` : `⏳ ${t('photos.queuedBadge')}`}
+        </span>
+      </div>
+      <div className="p-2">
+        {onMarkup && (
+          <button
+            type="button"
+            onClick={onMarkup}
+            className="mt-1 w-full rounded-lg bg-surface-sunken px-2 py-1.5 text-[12px] font-semibold text-primary"
+          >
+            📐 {t('markup.open')}
+          </button>
+        )}
         <button
           type="button"
           onClick={onDelete}

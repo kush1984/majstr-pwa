@@ -67,6 +67,18 @@ interface EventMap {
    *  signature happens in the client's browser and is deliberately not measured, so this event
    *  must never be read as "acts signed". */
   act_signed: { mode: 'offline' };
+  /** «Розмітка на фото» (V233, beta). Counts and kinds only — never a value, a label's words or a
+   *  photo: a label is free text about someone's flat. */
+  markup_opened: { hasMarkup: boolean };
+  markup_element_added: { kind: 'dim' | 'opening' | 'point' | 'label' | 'route' };
+  markup_hidden_works_on: undefined;
+  markup_shown_to_client: undefined;
+  markup_saved: { elements: number; queued: boolean };
+  markup_to_estimate: { lines: number };
+  markup_to_measurements: { kind: 'wall' | 'floor'; openings: number };
+  beta_feedback_sent: { feature: 'PHOTO_MARKUP' };
+  // «Взяти з чеків обʼєкта» (V235): how many object receipts went into the act at once.
+  act_receipt_from_object: { count: number };
   /**
    * Dictation is the ONE flow here where PostHog is not a second opinion but the only possible
    * source. `parse` persists nothing at all, and `commit` goes through `appendItems`, which

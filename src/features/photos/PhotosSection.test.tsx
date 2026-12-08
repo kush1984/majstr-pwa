@@ -7,7 +7,8 @@ import { downscaleImage } from '@/lib/image.ts';
 import type { ProjectPhotoResponse } from '@/api/types.ts';
 
 // `mutateAsync`: a gallery pick is a batch, uploaded one after another (masters: «по одному — капець»).
-const uploadMutate = vi.fn(async (_vars: unknown) => photo({ id: 'new' }));
+// It answers which way the photo went: over the wire, or onto the phone (O6).
+const uploadMutate = vi.fn(async (_vars: unknown) => ({ row: photo({ id: 'new' }), queued: false }));
 
 // The photo tiles fetch their bytes over an authenticated stream — stub the viewers so the tests
 // exercise the grid, not the network.
@@ -39,6 +40,17 @@ vi.mock('@/features/plan/usePlanLimits.ts', () => ({
   objectCaps: () => ({ maxEstimatesPerProject: null, maxPhotosPerObject: 10, maxReceiptPhotosPerObject: 10 }),
 }));
 vi.mock('@/lib/image.ts', () => ({ downscaleImage: vi.fn() }));
+// Photos still on the phone (O6) — none, unless a test puts some there.
+const queue = vi.hoisted(() => ({ photos: [] as unknown[] }));
+vi.mock('./offlinePhotos.ts', () => ({
+  useQueuedPhotos: () => ({ photos: queue.photos, ready: true, refresh: vi.fn() }),
+  dropQueuedPhoto: vi.fn(() => Promise.resolve(true)),
+}));
+// «Розмітка на фото» (V233) is a per-master beta, read off /me.
+const me = vi.hoisted(() => ({ beta: false }));
+vi.mock('@/features/auth/useMe.ts', () => ({ useMe: () => ({ data: { betaPhotoMarkup: me.beta } }) }));
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock('react-router-dom', async (orig) => ({ ...(await orig<typeof import('react-router-dom')>()), useNavigate: () => navigate }));
 
 function photo(over: Partial<ProjectPhotoResponse>): ProjectPhotoResponse {
   return {
@@ -64,6 +76,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   holder.photos = [];
   holder.folders = [];
+  me.beta = false;
+  queue.photos = [];
 });
 
 describe('PhotosSection — folders', () => {
@@ -351,5 +365,98 @@ describe('PhotosSection — several photos from the gallery at once', () => {
 
     await waitFor(() => expect(success).toHaveBeenCalledWith('Додано в «Інше»: 2 фото'));
     success.mockRestore();
+  });
+});
+
+describe('PhotosSection — «Розмітка на фото» (beta)', () => {
+  it('without the beta the tab is exactly what it was — no markup button anywhere', () => {
+    holder.photos = [photo({ id: 'm1' })];
+    render(<PhotosSection projectId="p1" />);
+    openFolder('Інше');
+    expect(screen.queryByRole('button', { name: /Розмітка/ })).toBeNull();
+  });
+
+  it('with the beta each photo has «Розмітка», which opens the editor for it', () => {
+    me.beta = true;
+    holder.photos = [photo({ id: 'm1' })];
+    render(<PhotosSection projectId="p1" />);
+    openFolder('Інше');
+    fireEvent.click(screen.getByRole('button', { name: /Розмітка/ }));
+    expect(navigate).toHaveBeenCalledWith('/projects/p1/photos/m1/markup');
+  });
+
+  it('not on a receipt: a till slip has nothing to measure', () => {
+    me.beta = true;
+    holder.photos = [photo({ id: 'r1', source: 'RECEIPT', folder: 'RECEIPTS' })];
+    render(<PhotosSection projectId="p1" />);
+    openFolder('Чеки');
+    expect(screen.getByRole('button', { name: /Показати клієнту/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Розмітка/ })).toBeNull();
+  });
+
+  it('not on a view-only object: drawing is a content write', () => {
+    me.beta = true;
+    holder.photos = [photo({ id: 'm1' })];
+    render(<PhotosSection projectId="p1" readOnly />);
+    openFolder('Інше');
+    expect(screen.queryByRole('button', { name: /Розмітка/ })).toBeNull();
+  });
+
+  it('a drawn-on photo is marked on its tile, and shows its composite', () => {
+    me.beta = true;
+    holder.photos = [photo({ id: 'm1', markupUrl: '/api/projects/p1/photos/m1/markup/composite?v=1', hiddenWorks: true })];
+    render(<PhotosSection projectId="p1" />);
+    openFolder('Інше');
+    expect(screen.getByText(/Приховані роботи/)).toBeTruthy();
+  });
+
+  it('straight after one photo: «Додати розміри?» with a button into the editor', async () => {
+    me.beta = true;
+    const file = new File([new Uint8Array(1)], 'shot.jpg', { type: 'image/jpeg' });
+    vi.mocked(downscaleImage).mockResolvedValue(file);
+    const success = vi.spyOn(toast, 'success');
+    render(<PhotosSection projectId="p1" />);
+    openFolder('Інше');
+    fireEvent.change(document.querySelector<HTMLInputElement>('input[type="file"]:not([capture])')!,
+      { target: { files: [file] } });
+
+    await waitFor(() => expect(success).toHaveBeenCalled());
+    const [message, opts] = success.mock.calls[0] as [string, { action: { label: string; onClick: () => void } }];
+    expect(message).toBe('Додати розміри на фото?');
+    opts.action.onClick();
+    expect(navigate).toHaveBeenCalledWith('/projects/p1/photos/new/markup');
+  });
+});
+
+describe('PhotosSection — a photo taken with no signal (O6)', () => {
+  it('is kept on the phone, said so once — and with the beta it can be drawn on at once', async () => {
+    me.beta = true;
+    const file = new File([new Uint8Array(1)], 'wall.jpg', { type: 'image/jpeg' });
+    vi.mocked(downscaleImage).mockResolvedValue(file);
+    uploadMutate.mockResolvedValueOnce({ row: photo({ id: 'q1', fileUrl: '' }), queued: true });
+    const success = vi.spyOn(toast, 'success');
+    render(<PhotosSection projectId="p1" />);
+
+    fireEvent.change(document.querySelector<HTMLInputElement>('[data-testid="photo-fab-input"]')!,
+      { target: { files: [file] } });
+
+    await waitFor(() => expect(success).toHaveBeenCalled());
+    const [message, opts] = success.mock.calls[0] as [string, { action: { label: string; onClick: () => void } }];
+    expect(message).toMatch(/збережено на телефоні/);
+    opts.action.onClick();
+    expect(navigate).toHaveBeenCalledWith('/projects/p1/photos/q1/markup');
+    success.mockRestore();
+  });
+
+  it('shows in its folder as «Чекає звʼязку», counted, and is deleted from the queue', () => {
+    queue.photos = [{
+      id: 'q1', refused: false, file: new File([new Uint8Array(1)], 'q.jpg', { type: 'image/jpeg' }),
+      payload: { projectId: 'p1', source: 'MANUAL', folder: null, takenAt: '2026-12-04T08:00:00Z' },
+    }];
+    render(<PhotosSection projectId="p1" />);
+    expect(screen.getAllByText(/1 фото/).length).toBeGreaterThan(0);
+    openFolder('Інше');
+    expect(screen.getByText(/Чекає звʼязку/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Показати клієнту/ })).toBeNull();
   });
 });

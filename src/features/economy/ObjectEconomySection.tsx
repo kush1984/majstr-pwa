@@ -290,7 +290,8 @@ function EstimatePanel({ panel, objectId, canGenerate, onGenerate }: {
 function EstimatesSummaryPanel({ panels }: { panels: SignedEstimatePanelResponse[] }) {
   const { t } = useTranslation();
   const counted = panels.filter((p) => p.countedInEconomy);
-  if (counted.length === 0) return null;
+  // One counted estimate: the «total» would only repeat its own panel right above (review 2026-12-04).
+  if (counted.length < 2) return null;
   const sum = (pick: (p: SignedEstimatePanelResponse) => number) => sumMoney(counted.map(pick));
   return (
     <div className="rounded-card border border-brand-soft-2 bg-brand-soft p-3">
@@ -440,6 +441,9 @@ export function ObjectEconomySection({ objectId, objectCreatedAt }: { objectId: 
         </div>
       )}
 
+      {/* Right under the estimates it sums (it used to sit at the very bottom, under the money). */}
+      {isPro && eco?.payments && <EstimatesSummaryPanel panels={panels} />}
+
       {/* Works axis (acts iteration) — FREE-visible, computed unconditionally by the backend. */}
       {eco?.acts && (
         <ActsAxis acts={eco.acts} addedByActs={sumMoney(eco.estimates
@@ -454,7 +458,7 @@ export function ObjectEconomySection({ objectId, objectCreatedAt }: { objectId: 
       {/* economy-polish: FREE stops at the acts list above now — the summary/payments/internals
           trio is ONE PRO-locked block, not three separate gates. Backend nulls payments AND
           internals together for FREE, so `internals` doubles as the single check here. */}
-      {!isPro ? (
+      {!isPro && (
         <button
           type="button"
           onClick={openTeaser}
@@ -466,18 +470,6 @@ export function ObjectEconomySection({ objectId, objectCreatedAt }: { objectId: 
             <span className="mt-0.5 block text-xs font-bold text-brand">{t('economy.openPro')}</span>
           </span>
         </button>
-      ) : (
-        // The PRO block's own render condition. It used to be `internals`, which the backend nulls
-        // for FREE together with `payments` — a fine signal while the profit card was the thing it
-        // guarded, and a confusing one now that nothing in here reads `internals` at all. Same
-        // nullability, same server-side gate, no backend change: `payments` is what this block
-        // actually renders.
-        eco?.payments && (
-          <>
-            <EstimatesSummaryPanel panels={panels} />
-
-          </>
-        )
       )}
 
       <UpgradeIntentModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />

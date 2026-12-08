@@ -21,6 +21,9 @@ export const photosApi = {
     projectId: string,
     file: File,
     opts: { source: PhotoSource; caption?: string; estimateId?: string; folder?: string | null },
+    /** The id the phone gave the photo (a queued one, O6): the server keeps it, and a replay of a
+     *  photo that already landed answers with that photo. Absent = one per submission (sendOnce). */
+    id?: string,
   ): Promise<ProjectPhotoResponse> {
     const form = new FormData();
     form.append('file', file);
@@ -30,15 +33,16 @@ export const photosApi = {
     // Sent whenever the caller knows the target folder — '' is «Інше», not "unset". Omitting it
     // entirely leaves the server's per-source default (RECEIPT → «Чеки», else «Інше»).
     if (opts.folder !== undefined) form.append('folder', opts.folder ?? '');
-    const fingerprint = `photo:${projectId}:${file.name}:${file.size}:${file.lastModified}:${JSON.stringify(opts)}`;
-    return sendOnce(fingerprint, (idHeader) =>
+    const post = (idHeader: { 'X-Entity-Uuid': string }) =>
       api
         .post<ProjectPhotoResponse>(`/api/projects/${projectId}/photos`, form, {
           headers: { 'Content-Type': undefined, ...idHeader } as unknown as Record<string, string>,
           timeout: uploadTimeoutMs(file.size),
         })
-        .then((r) => r.data),
-    );
+        .then((r) => r.data);
+    if (id) return post({ 'X-Entity-Uuid': id });
+    const fingerprint = `photo:${projectId}:${file.name}:${file.size}:${file.lastModified}:${JSON.stringify(opts)}`;
+    return sendOnce(fingerprint, post);
   },
 
   listFolders(projectId: string): Promise<ProjectPhotoFolderResponse[]> {

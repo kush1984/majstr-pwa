@@ -22,6 +22,8 @@ import { useOnline } from '@/lib/useOnline.ts';
 import { dropQueuedReceipt, patchQueuedReceipt, type QueuedActReceipt } from './offlineReceipts.ts';
 import { useDeleteActReceipt, useUpdateActReceipt } from './useActs.ts';
 import { useReceiptBatch, type ReceiptBatchChoice } from './useReceiptBatch.ts';
+import { useAnswerReceiptTwin, useTakeableObjectReceipts, useTakeFromObject } from './useReceiptLink.ts';
+import { ActReceiptFromObjectSheet } from './ActReceiptFromObjectSheet.tsx';
 import type { ActReceiptRecognizeResponse, WorkActReceiptResponse } from '@/api/types.ts';
 
 /**
@@ -128,6 +130,23 @@ export function ActReceiptsSection({
   const [readingId, setReadingId] = useState<string | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
+  // «Взяти з чеків обʼєкта» (V235): the object's papers that can still go on an act. Read only while
+  // the act is open — a signed act takes nothing.
+  const [takeOpen, setTakeOpen] = useState(false);
+  const takeableReceipts = useTakeableObjectReceipts(signed ? '' : projectId);
+  const take = useTakeFromObject(actId, projectId);
+  const answerTwin = useAnswerReceiptTwin(actId, projectId);
+  const onTake = (ids: string[]) => take.mutate(ids, {
+    onSuccess: (count) => {
+      setTakeOpen(false);
+      toast.success(t('acts.fromObjectDone', { count }));
+    },
+    onError: (err) => toast.error(toAppError(err).message),
+  });
+  const onAnswerTwin = (receiptId: string, projectReceiptId: string | null) => answerTwin.mutate(
+    { receiptId, projectReceiptId },
+    { onError: (err) => toast.error(toAppError(err).message) },
+  );
 
   // Nothing on this screen is gated any more: the footer read — label/date/total — has always been
   // free, and the one PRO mode on it (the item table) went with the transfer it fed.
@@ -362,6 +381,31 @@ export function ActReceiptsSection({
                     </p>
                   )}
                   {pending && <p className="mt-0.5 text-xs text-warning">{t('acts.receiptQueuedBadge')}</p>}
+                  {r.sourceProjectReceiptId != null && (
+                    <p className="mt-0.5 text-xs text-muted">{t('acts.receiptFromObject')}</p>
+                  )}
+                  {/* The safety net (V235): the same sum on the object within three days, no code on
+                      either paper. Only a question — equal sums on different papers are ordinary. */}
+                  {!signed && !pending && (r.possibleTwins?.length ?? 0) > 0 && (() => {
+                    const twin = r.possibleTwins![0];
+                    return (
+                      <div className="mt-2 rounded-lg border border-warning/40 bg-warning/10 p-2">
+                        <p className="text-xs text-secondary">
+                          {t('acts.twinQuestion', { amount: formatMoneyExact(twin.amount), date: formatDate(twin.date) })}
+                        </p>
+                        <div className="mt-1.5 flex gap-2">
+                          <Button variant="secondary" className="min-h-10 px-3 text-xs" disabled={answerTwin.isPending || !online}
+                            onClick={() => onAnswerTwin(r.id, twin.projectReceiptId)}>
+                            {t('acts.twinYes')}
+                          </Button>
+                          <Button variant="ghost" className="min-h-10 px-3 text-xs" disabled={answerTwin.isPending || !online}
+                            onClick={() => onAnswerTwin(r.id, null)}>
+                            {t('acts.twinNo')}
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })()}
                   {(needsAmount || !r.issuedAt) && !signed && (
                     <p className="mt-1 text-xs text-warning">
                       {t(needsAmount ? 'acts.receiptIncomplete' : 'acts.receiptIncompleteDate')}
@@ -407,6 +451,13 @@ export function ActReceiptsSection({
             onChange={(e) => { onPick(e.target.files); e.target.value = ''; }} />
           <input ref={galleryRef} type="file" accept="image/*" multiple className="hidden"
             onChange={(e) => { onPick(e.target.files); e.target.value = ''; }} />
+          {/* Said BEFORE the camera opens: the same paper photographed again is the double bill this
+              whole flow exists to stop (V235). */}
+          {takeableReceipts.items.length > 0 && (
+            <p className="mt-2 text-xs text-secondary">
+              {t('acts.fromObjectHint', { count: takeableReceipts.items.length })}
+            </p>
+          )}
           <div className="mt-2 flex gap-2">
             <Button variant="secondary" disabled={batch.progress != null} onClick={() => cameraRef.current?.click()}>
               📷 {t('acts.receiptTakePhoto')}
@@ -415,6 +466,11 @@ export function ActReceiptsSection({
               🖼 {t('acts.receiptPickFiles')}
             </Button>
           </div>
+          <Button variant="secondary" fullWidth className="mt-2" disabled={!online || take.isPending}
+            onClick={() => setTakeOpen(true)}>
+            🧾 {t('acts.fromObjectOpen')}
+          </Button>
+          {!online && <p className="mt-1 text-xs text-muted">{t('acts.fromObjectOffline')}</p>}
           {receipts.length > 0 && (
             <>
               <label className="mt-3 flex items-start gap-2">
@@ -437,6 +493,16 @@ export function ActReceiptsSection({
           )}
         </>
       )}
+
+      <ActReceiptFromObjectSheet
+        open={takeOpen}
+        projectId={projectId}
+        receipts={takeableReceipts.items}
+        loading={takeableReceipts.isLoading}
+        busy={take.isPending}
+        onClose={() => setTakeOpen(false)}
+        onTake={onTake}
+      />
 
       <BatchChoiceSheet
         files={picked}

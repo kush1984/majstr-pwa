@@ -1,0 +1,934 @@
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { newUuid } from '@/lib/uuid.ts';
+import { track } from '@/lib/posthog.ts';
+import { cn } from '@/lib/cn.ts';
+import { canUndo, type DragPart, editorReducer, initialState, type EditorState, type Tool } from './editorState.ts';
+import {
+  MARKUP_COLORS,
+  POINT_TYPES,
+  type MarkupColor,
+  type MarkupLayer,
+  type PointType,
+  type Pt,
+  type RouteType,
+  MARK_SIZES,
+  ROUTE_TYPES,
+  ROUTE_TYPE_COLOR,
+  formatMetres,
+  lengthDraft,
+  mmPerPx,
+  parseLength,
+  pointCounts,
+  routeLength,
+} from './markupModel.ts';
+import { COLOR_HEX, type SceneLabels, type Stamp, buildScene, canvasMeasure, drawScene, footerHeight, hitTest } from './markupScene.ts';
+import { MarkupKeypad } from './MarkupKeypad.tsx';
+import { keepRouteType } from './routePrefs.ts';
+
+/**
+ * The full-screen markup editor (photo-markup, step 1). One canvas, the photo and its layer drawn in
+ * PHOTO pixels under a view transform; one finger draws, two fingers move and zoom.
+ *
+ * <p>Everything a master does mid-photo happens in a short panel at the bottom — never a dialog over
+ * the picture: the keypad leaves the photo visible above it, so he types the number while looking at
+ * the line it belongs to. The loupe sits in the top corner AWAY from the finger, so the point being
+ * placed is never under the thumb that places it.</p>
+ */
+
+/** A finger is ~28 css px wide wherever the photo is zoomed. */
+const FINGER_PX = 28;
+const LOUPE_PX = 132;
+const LOUPE_ZOOM = 2.5;
+
+type View = { scale: number; tx: number; ty: number };
+type Gesture =
+  | null
+  | { kind: 'place'; pointerId: number }
+  | { kind: 'drag'; pointerId: number; id: string; part: DragPart }
+  | { kind: 'pinch'; d0: number; mid0: Pt; view0: View };
+
+export type MarkupEditorResult = { layer: MarkupLayer; hiddenWorks: boolean };
+
+export function PhotoMarkupEditor({
+  image,
+  initialLayer,
+  initialHidden,
+  initialDraft = null,
+  onChange,
+  stamp,
+  shared,
+  readOnly = false,
+  saving = false,
+  onSave,
+  onClose,
+  onToggleShare,
+  onRemoveAll,
+  onFeedback,
+  onToEstimate,
+  onToMeasurements,
+  initialRouteType,
+}: {
+  image: CanvasImageSource;
+  initialLayer: MarkupLayer;
+  initialHidden: boolean;
+  /** Unsaved work kept on the phone (the app was closed mid-drawing): the editor opens ON it, and it
+   *  counts as a change against `initialLayer` until saved or thrown away. */
+  initialDraft?: { layer: MarkupLayer; hidden: boolean } | null;
+  /** Every change, for the page's leave guard and its draft. */
+  onChange?: (s: { layer: MarkupLayer; hiddenWorks: boolean; dirty: boolean }) => void;
+  /** The «Приховані роботи» stamp's words — date, object, master. */
+  stamp: Stamp;
+  shared: boolean;
+  readOnly?: boolean;
+  saving?: boolean;
+  onSave: (r: MarkupEditorResult) => void;
+  onClose: (dirty: boolean) => void;
+  onToggleShare: () => void;
+  onRemoveAll: (() => void) | null;
+  onFeedback: (text: string) => Promise<void>;
+  /** «В кошторис з фото» with the layer as it is on screen; absent = not offered. */
+  onToEstimate?: (layer: MarkupLayer) => void;
+  /** «В обміри» with the layer as it is on screen; absent = not offered. */
+  onToMeasurements?: (layer: MarkupLayer) => void;
+  /** The kind «Траса» starts on — his last one, or by his trades (`routePrefs`). */
+  initialRouteType?: RouteType;
+}) {
+  const { t } = useTranslation();
+  const [state, dispatch] = useReducer(editorReducer, undefined,
+    () => initialState(initialDraft?.layer ?? initialLayer, initialDraft?.hidden ?? initialHidden, initialRouteType));
+  // The kind he draws in is kept for the next photo.
+  useEffect(() => { keepRouteType(state.routeType); }, [state.routeType]);
+  const stateRef = useRef<EditorState>(state);
+  stateRef.current = state;
+
+  const labels: SceneLabels = useMemo(() => ({
+    colors: Object.fromEntries(MARKUP_COLORS.map((c) => [c, t(`markup.colors.${c}`)])) as Record<MarkupColor, string>,
+    pointCount: (type, n) => t(`markup.pointCount.${type}`, { n }),
+    routeType: (type) => t(`markup.routeTypes.${type}`),
+    missing: '?',
+  }), [t]);
+
+  const dirty = state.layer !== initialLayer || state.hiddenWorks !== initialHidden;
+  useEffect(() => {
+    onChange?.({ layer: state.layer, hiddenWorks: state.hiddenWorks, dirty });
+  }, [state.layer, state.hiddenWorks, dirty, onChange]);
+
+  // ---- view ---------------------------------------------------------------
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const loupeRef = useRef<HTMLCanvasElement>(null);
+  const viewRef = useRef<View>({ scale: 1, tx: 0, ty: 0 });
+  const fitRef = useRef(1);
+  const zoomedRef = useRef(false);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [hover, setHover] = useState<{ photo: Pt; screen: Pt } | null>(null);
+  const [frame, setFrame] = useState(0); // bumps a redraw when only the view moved
+
+  // The photo AND the band under it (legend, stamp) fit the screen — the band is part of the picture.
+  const bandRef = useRef(0);
+  const fit = useCallback((w: number, h: number) => {
+    const { layer } = stateRef.current;
+    const total = layer.h + bandRef.current;
+    const scale = Math.min(w / layer.w, h / total);
+    fitRef.current = scale;
+    viewRef.current = { scale, tx: (w - layer.w * scale) / 2, ty: (h - total * scale) / 2 };
+  }, []);
+  // Measured in the font it is drawn in, or a wrapped stamp line would make the band taller than fitted.
+  const bandMeasure = useMemo(() => {
+    const ctx = document.createElement('canvas').getContext('2d');
+    return ctx ? canvasMeasure(ctx) : undefined;
+  }, []);
+  const band = footerHeight(state.layer, { labels, stamp: state.hiddenWorks ? stamp : null }, bandMeasure);
+  useEffect(() => {
+    bandRef.current = band;
+    const el = wrapRef.current;
+    if (!el || zoomedRef.current) return;
+    const r = el.getBoundingClientRect();
+    fit(r.width, r.height);
+    setFrame((f) => f + 1);
+  }, [band, fit]);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      setSize({ w: r.width, h: r.height });
+      if (!zoomedRef.current) fit(r.width, r.height);
+      setFrame((f) => f + 1);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fit]);
+
+  // ---- drawing ------------------------------------------------------------
+  const paint = useCallback((ctx: CanvasRenderingContext2D, dpr: number, v: View, w: number, h: number, s: EditorState, cursor: Pt | null) => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#0b0f14';
+    ctx.fillRect(0, 0, w * dpr, h * dpr);
+    ctx.setTransform(dpr * v.scale, 0, 0, dpr * v.scale, dpr * v.tx, dpr * v.ty);
+    ctx.drawImage(image, 0, 0, s.layer.w, s.layer.h);
+    drawScene(ctx, buildScene(s.layer, {
+      labels,
+      stamp: s.hiddenWorks ? stamp : null,
+      selectedId: s.selectedId,
+      measure: canvasMeasure(ctx),
+    }));
+    // A route under way: its corners so far, and a guide to where the next one will land.
+    if (s.route) {
+      const color = COLOR_HEX[s.color ?? ROUTE_TYPE_COLOR[s.routeType]];
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4 / v.scale;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      s.route.forEach((q, i) => (i === 0 ? ctx.moveTo(q.x, q.y) : ctx.lineTo(q.x, q.y)));
+      ctx.stroke();
+      if (cursor) {
+        const last = s.route[s.route.length - 1];
+        ctx.setLineDash([8 / v.scale, 6 / v.scale]);
+        ctx.beginPath();
+        ctx.moveTo(last.x, last.y);
+        ctx.lineTo(cursor.x, cursor.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 3 / v.scale;
+      for (const q of s.route) {
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, 9 / v.scale, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    // The first tap of a two-tap tool, and a guide to where the second will land.
+    if (s.pending) {
+      const r = 10 / v.scale;
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 3 / v.scale;
+      ctx.beginPath();
+      ctx.arc(s.pending.x, s.pending.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      if (cursor) {
+        ctx.setLineDash([8 / v.scale, 6 / v.scale]);
+        ctx.beginPath();
+        if (s.tool === 'opening') {
+          ctx.rect(Math.min(s.pending.x, cursor.x), Math.min(s.pending.y, cursor.y),
+            Math.abs(cursor.x - s.pending.x), Math.abs(cursor.y - s.pending.y));
+        } else {
+          ctx.moveTo(s.pending.x, s.pending.y);
+          ctx.lineTo(cursor.x, cursor.y);
+        }
+        ctx.stroke();
+      }
+    }
+  }, [image, labels, stamp]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || size.w === 0) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    if (canvas.width !== Math.round(size.w * dpr)) canvas.width = Math.round(size.w * dpr);
+    if (canvas.height !== Math.round(size.h * dpr)) canvas.height = Math.round(size.h * dpr);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const id = requestAnimationFrame(() => paint(ctx, dpr, viewRef.current, size.w, size.h, state, hover?.photo ?? null));
+    return () => cancelAnimationFrame(id);
+  }, [state, size, frame, hover, paint]);
+
+  // The loupe: the spot under the finger, magnified, in the corner away from it, with a cross.
+  const loupeLeft = hover ? hover.screen.x > size.w / 2 : false;
+  useEffect(() => {
+    const canvas = loupeRef.current;
+    if (!canvas || !hover) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    canvas.width = LOUPE_PX * dpr;
+    canvas.height = LOUPE_PX * dpr;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const scale = viewRef.current.scale * LOUPE_ZOOM;
+    const v: View = { scale, tx: LOUPE_PX / 2 - hover.photo.x * scale, ty: LOUPE_PX / 2 - hover.photo.y * scale };
+    paint(ctx, dpr, v, LOUPE_PX, LOUPE_PX, stateRef.current, null);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.strokeStyle = '#f97316';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(LOUPE_PX / 2 - 14, LOUPE_PX / 2);
+    ctx.lineTo(LOUPE_PX / 2 + 14, LOUPE_PX / 2);
+    ctx.moveTo(LOUPE_PX / 2, LOUPE_PX / 2 - 14);
+    ctx.lineTo(LOUPE_PX / 2, LOUPE_PX / 2 + 14);
+    ctx.stroke();
+  }, [hover, paint]);
+
+  // ---- touch --------------------------------------------------------------
+  const pointers = useRef(new Map<number, Pt>());
+  const gesture = useRef<Gesture>(null);
+
+  const local = (e: { clientX: number; clientY: number }): Pt => {
+    const r = canvasRef.current?.getBoundingClientRect();
+    return { x: e.clientX - (r?.left ?? 0), y: e.clientY - (r?.top ?? 0) };
+  };
+  const toPhoto = (p: Pt): Pt => {
+    const v = viewRef.current;
+    const { layer } = stateRef.current;
+    return {
+      x: Math.max(0, Math.min(layer.w, (p.x - v.tx) / v.scale)),
+      y: Math.max(0, Math.min(layer.h, (p.y - v.ty) / v.scale)),
+    };
+  };
+  const tolerance = () => FINGER_PX / viewRef.current.scale;
+
+  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (readOnly) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    pointers.current.set(e.pointerId, local(e));
+    if (stateRef.current.panel) {
+      // A tap on the photo puts a half-open panel away rather than drawing under it.
+      dispatch({ type: 'panel', panel: null });
+      gesture.current = null;
+      return;
+    }
+    if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+      gesture.current = { kind: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), mid0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, view0: { ...viewRef.current } };
+      setHover(null);
+      return;
+    }
+    if (pointers.current.size > 2) return;
+    const screen = local(e);
+    const photo = toPhoto(screen);
+    const s = stateRef.current;
+    const hit = s.selectedId ? hitTest(s.layer, photo, tolerance(), s.selectedId) : null;
+    if (hit && hit.id === s.selectedId && hit.part !== 'body') {
+      dispatch({ type: 'dragStart' });
+      gesture.current = { kind: 'drag', pointerId: e.pointerId, id: hit.id, part: hit.part };
+    } else {
+      gesture.current = { kind: 'place', pointerId: e.pointerId };
+    }
+    setHover({ photo, screen });
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!pointers.current.has(e.pointerId)) {
+      // A mouse hovering with a two-tap tool half done: show where the second end would go.
+      if (e.pointerType === 'mouse' && (stateRef.current.pending || stateRef.current.route)) setHover(null);
+      return;
+    }
+    pointers.current.set(e.pointerId, local(e));
+    const g = gesture.current;
+    if (!g) return;
+    if (g.kind === 'pinch') {
+      const pts = [...pointers.current.values()];
+      if (pts.length < 2) return;
+      const [a, b] = pts;
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const scale = Math.max(fitRef.current * 0.8, Math.min(fitRef.current * 10, g.view0.scale * (d / Math.max(1, g.d0))));
+      // The photo point that was under the fingers stays under them.
+      const px = (g.mid0.x - g.view0.tx) / g.view0.scale;
+      const py = (g.mid0.y - g.view0.ty) / g.view0.scale;
+      viewRef.current = { scale, tx: mid.x - px * scale, ty: mid.y - py * scale };
+      zoomedRef.current = true;
+      setFrame((f) => f + 1);
+      return;
+    }
+    if (e.pointerId !== g.pointerId) return;
+    const screen = local(e);
+    const photo = toPhoto(screen);
+    if (g.kind === 'drag') dispatch({ type: 'drag', id: g.id, part: g.part, p: photo });
+    setHover({ photo, screen });
+  };
+
+  const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const g = gesture.current;
+    const had = pointers.current.size;
+    pointers.current.delete(e.pointerId);
+    if (g?.kind === 'pinch') {
+      if (pointers.current.size === 0) gesture.current = null;
+      return;
+    }
+    if (g && e.pointerId === g.pointerId && had === 1) {
+      if (g.kind === 'place' && e.type === 'pointerup') {
+        const photo = toPhoto(local(e));
+        const before = stateRef.current;
+        dispatch({ type: 'tap', p: photo, tolerance: tolerance(), id: newUuid() });
+        countAdded(before);
+      }
+    }
+    gesture.current = null;
+    setHover(null);
+  };
+
+  // What a tap just added, for the funnel — read off the reducer's NEXT state on the following render.
+  const added = useRef<EditorState | null>(null);
+  const countAdded = (before: EditorState) => { added.current = before; };
+  useEffect(() => {
+    const before = added.current;
+    if (!before) return;
+    added.current = null;
+    const fresh = state.layer.items.filter((i) => !before.layer.items.some((b) => b.id === i.id));
+    for (const it of fresh) track('markup_element_added', { kind: it.kind });
+  }, [state]);
+
+  const onWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    const p = local(e);
+    const v = viewRef.current;
+    const scale = Math.max(fitRef.current * 0.8, Math.min(fitRef.current * 10, v.scale * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+    const px = (p.x - v.tx) / v.scale;
+    const py = (p.y - v.ty) / v.scale;
+    viewRef.current = { scale, tx: p.x - px * scale, ty: p.y - py * scale };
+    zoomedRef.current = true;
+    setFrame((f) => f + 1);
+  };
+
+  // ---- the hint line -------------------------------------------------------
+  const hint = readOnly ? t('markup.newer')
+    : state.tool === 'dim' ? t(state.pending ? 'markup.hint.dimEnd' : 'markup.hint.dimStart')
+      : state.tool === 'opening' ? t(state.pending ? 'markup.hint.openingEnd' : 'markup.hint.openingStart')
+        : state.tool === 'point' ? t('markup.hint.point')
+          : state.tool === 'route' ? t(!state.route ? 'markup.hint.routeStart' : state.route.length < 2 ? 'markup.hint.routeNext' : 'markup.hint.routeMore')
+            : t('markup.hint.label');
+
+  const selected = state.selectedId ? state.layer.items.find((i) => i.id === state.selectedId) ?? null : null;
+  const counts = pointCounts(state.layer.items);
+
+  const toolButton = (tool: Tool | 'more', icon: string, label: string) => {
+    const active = tool === 'more' ? state.panel?.kind === 'more' : state.tool === tool && state.panel?.kind !== 'more';
+    return (
+      <button
+        key={tool}
+        type="button"
+        disabled={readOnly}
+        aria-pressed={active}
+        onClick={() => {
+          if (tool === 'more') dispatch({ type: 'panel', panel: state.panel?.kind === 'more' ? null : { kind: 'more' } });
+          else dispatch({ type: 'setTool', tool });
+        }}
+        className={cn(
+          'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[13px] font-semibold',
+          'phone-land:min-h-0 phone-land:w-full',
+          active ? 'bg-brand text-white' : 'text-white/90',
+          readOnly && 'opacity-40',
+        )}
+      >
+        <span className="text-xl leading-none" aria-hidden>{icon}</span>
+        {label}
+      </button>
+    );
+  };
+
+  return (
+    <div className="ph-mask fixed inset-0 z-50 flex flex-col bg-[#0b0f14] text-white phone-land:flex-row">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* Top bar: close, what this is, undo, done — always in reach. */}
+        <div className="flex items-center gap-2 px-2 pb-1 pt-[max(0.5rem,env(safe-area-inset-top))]">
+          <button type="button" onClick={() => onClose(dirty)} aria-label={t('markup.close')}
+            className="flex h-12 w-12 items-center justify-center rounded-xl text-2xl text-white/90">✕</button>
+          <span className="text-base font-bold">{t('markup.title')}</span>
+          <span className="rounded-full border border-white/30 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white/70">
+            {t('markup.beta')}
+          </span>
+          <span className="flex-1" />
+          <button type="button" disabled={!canUndo(state) || readOnly} onClick={() => dispatch({ type: 'undo' })}
+            aria-label={t('markup.undo')}
+            className="flex h-12 min-w-12 items-center justify-center gap-1 rounded-xl px-3 text-base font-semibold text-white/90 disabled:opacity-35">
+            <span aria-hidden className="text-xl">↶</span>
+            <span className="hidden min-[400px]:inline">{t('markup.undo')}</span>
+          </button>
+          <button type="button" disabled={saving || readOnly} onClick={() => onSave({ layer: state.layer, hiddenWorks: state.hiddenWorks })}
+            className="h-12 rounded-xl bg-brand px-4 text-base font-bold text-white disabled:opacity-60">
+            {saving ? t('markup.saving') : t('markup.done')}
+          </button>
+        </div>
+        <p className="px-4 pb-1 text-[13px] text-white/70" aria-live="polite">{hint}</p>
+
+        <div ref={wrapRef} className="relative min-h-0 flex-1 overflow-hidden">
+          <canvas
+            ref={canvasRef}
+            data-testid="markup-canvas"
+            className="absolute inset-0 h-full w-full touch-none select-none"
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            onWheel={onWheel}
+          />
+          {hover && (
+            <canvas
+              ref={loupeRef}
+              aria-hidden
+              className={cn('pointer-events-none absolute top-2 rounded-full border-2 border-white shadow-lg', loupeLeft ? 'left-2' : 'right-2')}
+              style={{ width: LOUPE_PX, height: LOUPE_PX }}
+            />
+          )}
+          {state.hiddenWorks && (
+            <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-black/70 px-3 py-1 text-xs font-semibold">
+              🔒 {t('markup.hiddenBadge')}
+            </span>
+          )}
+        </div>
+
+        {/* The point tool's type row: the chosen type sticks; the count is live. */}
+        {state.tool === 'point' && !state.panel && !readOnly && (
+          <div className="flex gap-2 overflow-x-auto px-2 py-2 scrollbar-none">
+            {POINT_TYPES.map((pt: PointType) => (
+              <button key={pt} type="button" aria-pressed={state.pointType === pt}
+                onClick={() => dispatch({ type: 'setPointType', pointType: pt })}
+                className={cn('flex min-h-11 flex-shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold',
+                  state.pointType === pt ? 'border-brand bg-brand text-white' : 'border-white/25 text-white/90')}>
+                {t(`markup.pointTypes.${pt}`)}
+                {(counts.get(pt) ?? 0) > 0 && <span className="rounded-full bg-black/30 px-1.5 text-xs">{counts.get(pt)}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* The route tool's row: what runs there (its colour follows), and «Завершити» once it has two
+            corners — outside the scrolling chips, so it is never scrolled away. */}
+        {state.tool === 'route' && !state.panel && !readOnly && (
+          <div className="flex items-center gap-2 py-2 pl-2">
+            <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto scrollbar-none">
+              {ROUTE_TYPES.map((rt) => (
+                <button key={rt} type="button" aria-pressed={state.routeType === rt}
+                  onClick={() => dispatch({ type: 'setRouteType', routeType: rt })}
+                  className={cn('flex min-h-11 flex-shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold',
+                    state.routeType === rt ? 'border-brand bg-brand text-white' : 'border-white/25 text-white/90')}>
+                  <span aria-hidden className="h-3 w-3 rounded-full" style={{ background: COLOR_HEX[ROUTE_TYPE_COLOR[rt]] }} />
+                  {t(`markup.routeChips.${rt}`)}
+                </button>
+              ))}
+            </div>
+            {state.route && state.route.length >= 2 && (
+              <button type="button" onClick={() => dispatch({ type: 'finishRoute', id: newUuid() })}
+                className="mr-2 flex min-h-11 flex-shrink-0 items-center rounded-full bg-white px-4 text-sm font-bold text-[#0b0f14]">
+                ✓ {t('markup.route.finish')}
+              </button>
+            )}
+          </div>
+        )}
+
+        {state.panel && !readOnly && (
+          <MarkupPanel
+            state={state}
+            selected={selected}
+            shared={shared}
+            dispatch={dispatch}
+            onToggleShare={onToggleShare}
+            onRemoveAll={onRemoveAll}
+            onFeedback={onFeedback}
+            onToEstimate={onToEstimate}
+            onToMeasurements={onToMeasurements}
+          />
+        )}
+      </div>
+
+      {/* The four big buttons: bottom in portrait, the right edge in landscape (where the thumb is). */}
+      <nav
+        aria-label={t('markup.title')}
+        className="flex gap-1 border-t border-white/10 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1 phone-land:w-24 phone-land:flex-col phone-land:border-l phone-land:border-t-0 phone-land:py-2 phone-land:pr-[max(0.5rem,env(safe-area-inset-right))]"
+      >
+        {toolButton('dim', '↔', t('markup.tools.dim'))}
+        {toolButton('opening', '▭', t('markup.tools.opening'))}
+        {toolButton('point', '◉', t('markup.tools.point'))}
+        {toolButton('route', '〰', t('markup.tools.route'))}
+        {toolButton('more', '⋯', t('markup.tools.more'))}
+      </nav>
+    </div>
+  );
+}
+
+/** The short bottom panels — the only thing that ever opens over the photo. */
+function MarkupPanel({
+  state,
+  selected,
+  shared,
+  dispatch,
+  onToggleShare,
+  onRemoveAll,
+  onFeedback,
+  onToEstimate,
+  onToMeasurements,
+}: {
+  state: EditorState;
+  selected: MarkupLayerItem | null;
+  shared: boolean;
+  dispatch: React.Dispatch<Parameters<typeof editorReducer>[1]>;
+  onToggleShare: () => void;
+  onRemoveAll: (() => void) | null;
+  onFeedback: (text: string) => Promise<void>;
+  onToEstimate?: (layer: MarkupLayer) => void;
+  onToMeasurements?: (layer: MarkupLayer) => void;
+}) {
+  const { t } = useTranslation();
+  const panel = state.panel;
+  const unit = state.layer.unit;
+  const size = state.layer.size ?? 'm';
+  const shell = (title: string, body: React.ReactNode) => (
+    <div className="max-h-[62vh] overflow-y-auto rounded-t-2xl bg-[#151b23] px-3 pb-3 pt-2 shadow-[0_-8px_24px_rgba(0,0,0,0.4)]">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="text-sm font-bold text-white/90">{title}</span>
+        <button type="button" onClick={() => dispatch({ type: 'panel', panel: null })} aria-label={t('markup.close')}
+          className="flex h-11 w-11 items-center justify-center text-xl text-white/70">✕</button>
+      </div>
+      {body}
+    </div>
+  );
+
+  if (!panel) return null;
+
+  if (panel.kind === 'dim') {
+    const item = state.layer.items.find((i) => i.id === panel.id);
+    if (!item || item.kind !== 'dim') return null;
+    return shell(t('markup.keypad.dimTitle'), (
+      <DimensionEntry
+        key={item.id}
+        initial={lengthDraft(item.mm, unit)}
+        unit={unit}
+        onUnit={(u) => dispatch({ type: 'setUnit', unit: u })}
+        onCommit={(draft, next) => dispatch({ type: 'setDim', id: item.id, mm: parseLength(draft, unit), next })}
+      />
+    ));
+  }
+
+  if (panel.kind === 'opening') {
+    const item = state.layer.items.find((i) => i.id === panel.id);
+    if (!item || item.kind !== 'opening') return null;
+    return shell(t('markup.opening.title'), (
+      <OpeningEntry
+        key={item.id}
+        initial={{ w: lengthDraft(item.widthMm, unit), h: lengthDraft(item.heightMm, unit), n: String(item.count) }}
+        unit={unit}
+        onUnit={(u) => dispatch({ type: 'setUnit', unit: u })}
+        onCommit={(v) => dispatch({ type: 'setOpening', id: item.id, widthMm: parseLength(v.w, unit),
+          heightMm: parseLength(v.h, unit), count: Math.max(1, Number.parseInt(v.n, 10) || 1) })}
+      />
+    ));
+  }
+
+  if (panel.kind === 'route') {
+    const item = state.layer.items.find((i) => i.id === panel.id);
+    if (!item || item.kind !== 'route') return null;
+    const scale = mmPerPx(state.layer);
+    const estimate = routeLength({ ...item, mm: null }, scale);
+    return shell(t('markup.route.title'), (
+      <>
+      <div className="mb-2 flex flex-wrap gap-1.5">
+        {ROUTE_TYPES.map((rt) => (
+          <button key={rt} type="button" aria-pressed={item.type === rt}
+            onClick={() => dispatch({ type: 'setRouteType', routeType: rt, id: item.id })}
+            className={cn('flex min-h-10 items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-semibold',
+              item.type === rt ? 'border-brand bg-brand text-white' : 'border-white/25 text-white/90')}>
+            <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: COLOR_HEX[ROUTE_TYPE_COLOR[rt]] }} />
+            {t(`markup.routeChips.${rt}`)}
+          </button>
+        ))}
+      </div>
+      <RouteEntry
+        key={item.id}
+        initial={lengthDraft(item.mm, unit)}
+        unit={unit}
+        typed={item.mm !== null}
+        estimate={estimate ? formatMetres(estimate.mm) : null}
+        onUnit={(u) => dispatch({ type: 'setUnit', unit: u })}
+        onCommit={(draft) => dispatch({ type: 'setRoute', id: item.id, mm: parseLength(draft, unit) })}
+      />
+      </>
+    ));
+  }
+
+  if (panel.kind === 'label') {
+    const item = panel.id ? state.layer.items.find((i) => i.id === panel.id) : undefined;
+    return shell(t('markup.label.title'), (
+      <LabelEntry
+        initial={item?.kind === 'label' ? item.text : ''}
+        canRemove={Boolean(item)}
+        onCommit={(text) => {
+          const before = state.layer.items.length;
+          dispatch({ type: 'setLabel', id: panel.id, p: panel.p, text, newId: newUuid() });
+          if (!panel.id && text.trim() && before < 300) track('markup_element_added', { kind: 'label' });
+        }}
+      />
+    ));
+  }
+
+  if (panel.kind === 'feedback') {
+    return shell(t('markup.feedback.title'), <FeedbackEntry onSend={onFeedback} onDone={() => dispatch({ type: 'panel', panel: null })} />);
+  }
+
+  // «⋯»
+  const row = 'flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-[15px] font-semibold text-white/90';
+  return shell(t('markup.tools.more'), (
+    <div className="space-y-1">
+      <button type="button" className={row} onClick={() => dispatch({ type: 'setTool', tool: 'label' })}>
+        <span aria-hidden className="w-6 text-center text-lg">T</span>{t('markup.more.label')}
+      </button>
+      {onToEstimate && (
+        <button type="button" className={row}
+          onClick={() => { dispatch({ type: 'panel', panel: null }); onToEstimate(state.layer); }}>
+          <span aria-hidden className="w-6 text-center text-lg">📋</span>{t('markup.more.toEstimate')}
+        </button>
+      )}
+      {onToMeasurements && (
+        <button type="button" className={row}
+          onClick={() => { dispatch({ type: 'panel', panel: null }); onToMeasurements(state.layer); }}>
+          <span aria-hidden className="w-6 text-center text-lg">📐</span>{t('markup.more.toMeasurements')}
+        </button>
+      )}
+
+      <div className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-white/50">{t('markup.more.color')}</div>
+      <div className="flex flex-wrap gap-2 px-3">
+        {MARKUP_COLORS.map((c) => {
+          const current = (selected?.color ?? state.color) === c;
+          return (
+            <button key={c} type="button" aria-pressed={current} onClick={() => dispatch({ type: 'setColor', color: c })}
+              className={cn('flex min-h-11 items-center gap-2 rounded-full border px-3 text-sm', current ? 'border-white' : 'border-white/20')}>
+              <span aria-hidden className="h-4 w-4 rounded-full border border-white/40" style={{ background: COLOR_HEX[c] }} />
+              {t(`markup.colors.${c}`)}
+            </button>
+          );
+        })}
+      </div>
+
+      <button type="button" className={cn(row, 'mt-2', !selected && 'opacity-50')} disabled={!selected}
+        onClick={() => dispatch({ type: 'deleteSelected' })}>
+        <span aria-hidden className="w-6 text-center text-lg">🗑</span>
+        {selected ? t('markup.more.delete') : t('markup.more.deleteNone')}
+      </button>
+
+      <div className="flex items-center gap-3 px-3 pt-1">
+        <span className="text-[15px] font-semibold text-white/90">{t('markup.more.unit')}</span>
+        {(['cm', 'm'] as const).map((u) => (
+          <button key={u} type="button" aria-pressed={unit === u} onClick={() => dispatch({ type: 'setUnit', unit: u })}
+            className={cn('min-h-11 min-w-14 rounded-xl border px-3 text-sm font-bold', unit === u ? 'border-brand bg-brand text-white' : 'border-white/25')}>
+            {t(`markup.keypad.${u}`)}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex items-center gap-3 px-3 pt-2">
+        <span className="text-[15px] font-semibold text-white/90">{t('markup.more.size')}</span>
+        {MARK_SIZES.map((z) => (
+          <button key={z} type="button" aria-pressed={size === z} onClick={() => dispatch({ type: 'setSize', size: z })}
+            className={cn('min-h-11 min-w-11 rounded-xl border px-3 text-sm font-bold', size === z ? 'border-brand bg-brand text-white' : 'border-white/25')}>
+            {t(`markup.more.sizes.${z}`)}
+          </button>
+        ))}
+      </div>
+
+      <label className={cn(row, 'mt-2 cursor-pointer')}>
+        <input type="checkbox" role="switch" className="h-6 w-6 accent-[#f97316]" checked={state.hiddenWorks}
+          onChange={() => {
+            if (!state.hiddenWorks) track('markup_hidden_works_on');
+            dispatch({ type: 'toggleHidden' });
+          }} />
+        <span className="flex flex-col">
+          {t('markup.more.hidden')}
+          <span className="text-xs font-normal text-white/60">{t('markup.more.hiddenHint')}</span>
+        </span>
+      </label>
+      <label className={cn(row, 'cursor-pointer')}>
+        <input type="checkbox" role="switch" className="h-6 w-6 accent-[#f97316]" checked={shared} onChange={onToggleShare} />
+        <span className="flex flex-col">
+          {t('markup.more.showClient')}
+          <span className="text-xs font-normal text-white/60">{shared ? t('markup.more.shownClient') : t('markup.more.privateHint')}</span>
+        </span>
+      </label>
+
+      <button type="button" className={cn(row, 'mt-2')} onClick={() => dispatch({ type: 'panel', panel: { kind: 'feedback' } })}>
+        <span aria-hidden className="w-6 text-center text-lg">✉</span>{t('markup.more.feedback')}
+      </button>
+      {onRemoveAll && (
+        <button type="button" className={cn(row, 'text-red-300')} onClick={onRemoveAll}>
+          <span aria-hidden className="w-6 text-center text-lg">⌫</span>{t('markup.more.removeAll')}
+        </button>
+      )}
+    </div>
+  ));
+}
+
+type MarkupLayerItem = MarkupLayer['items'][number];
+
+function UnitSwitch({ unit, onUnit }: { unit: 'cm' | 'm'; onUnit: (u: 'cm' | 'm') => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex gap-1">
+      {(['cm', 'm'] as const).map((u) => (
+        <button key={u} type="button" aria-pressed={unit === u} onClick={() => onUnit(u)}
+          className={cn('min-h-11 min-w-12 rounded-lg px-2 text-sm font-bold', unit === u ? 'bg-brand text-white' : 'bg-white/10 text-white/80')}>
+          {t(`markup.keypad.${u}`)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function DimensionEntry({ initial, unit, onUnit, onCommit }: {
+  initial: string;
+  unit: 'cm' | 'm';
+  onUnit: (u: 'cm' | 'm') => void;
+  onCommit: (draft: string, next: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState(initial);
+  const [fresh, setFresh] = useState(true);
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <output className="min-h-12 flex-1 rounded-xl bg-black/40 px-3 py-2 text-right font-mono text-3xl font-bold tabular-nums" aria-live="polite">
+          {draft || '0'}
+        </output>
+        <UnitSwitch unit={unit} onUnit={onUnit} />
+      </div>
+      <MarkupKeypad value={draft} fresh={fresh} onChange={(s) => { setFresh(false); setDraft(s); }} />
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => onCommit(draft, true)}
+          className="min-h-14 rounded-xl bg-white/10 text-base font-bold">{t('markup.keypad.next')} →</button>
+        <button type="button" onClick={() => onCommit(draft, false)}
+          className="min-h-14 rounded-xl bg-brand text-base font-bold text-white">{t('markup.keypad.done')}</button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A route's length: what the photo gives (from a typed dimension), or his own figure over it. An empty
+ * field = «рахувати з фото» again.
+ */
+function RouteEntry({ initial, unit, typed, estimate, onUnit, onCommit }: {
+  initial: string;
+  unit: 'cm' | 'm';
+  typed: boolean;
+  /** «7,4 м» read off the photo; null = no typed dimension to read it from. */
+  estimate: string | null;
+  onUnit: (u: 'cm' | 'm') => void;
+  onCommit: (draft: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState(initial);
+  const [fresh, setFresh] = useState(true);
+  return (
+    <div className="space-y-2">
+      <p className="text-[13px] text-white/70">
+        {estimate ? t('markup.route.estimate', { value: estimate }) : t('markup.route.noScale')}
+      </p>
+      <div className="flex items-center gap-2">
+        <output className="min-h-12 flex-1 rounded-xl bg-black/40 px-3 py-2 text-right font-mono text-3xl font-bold tabular-nums" aria-live="polite">
+          {draft || (estimate ? `≈ ${estimate}` : '0')}
+        </output>
+        <UnitSwitch unit={unit} onUnit={onUnit} />
+      </div>
+      <MarkupKeypad value={draft} fresh={fresh} onChange={(s) => { setFresh(false); setDraft(s); }} />
+      <div className={cn('grid gap-2', typed && estimate ? 'grid-cols-2' : 'grid-cols-1')}>
+        {typed && estimate && (
+          <button type="button" onClick={() => onCommit('')}
+            className="min-h-14 rounded-xl bg-white/10 text-base font-bold">{t('markup.route.fromPhoto')}</button>
+        )}
+        <button type="button" onClick={() => onCommit(draft)}
+          className="min-h-14 rounded-xl bg-brand text-base font-bold text-white">{t('markup.keypad.done')}</button>
+      </div>
+    </div>
+  );
+}
+
+function OpeningEntry({ initial, unit, onUnit, onCommit }: {
+  initial: { w: string; h: string; n: string };
+  unit: 'cm' | 'm';
+  onUnit: (u: 'cm' | 'm') => void;
+  onCommit: (v: { w: string; h: string; n: string }) => void;
+}) {
+  const { t } = useTranslation();
+  const [v, setV] = useState(initial);
+  const [field, setField] = useState<'w' | 'h' | 'n'>('w');
+  // The first key after choosing a field REPLACES what is there (a calculator, not a text field):
+  // the count starts at «1», and pressing «2» must mean 2, not 12.
+  const [fresh, setFresh] = useState(true);
+  const choose = (f: 'w' | 'h' | 'n') => { setField(f); setFresh(true); };
+  const order: ('w' | 'h' | 'n')[] = ['w', 'h', 'n'];
+  const names = { w: t('markup.opening.width'), h: t('markup.opening.height'), n: t('markup.opening.count') };
+  const last = field === 'n';
+  return (
+    <div className="space-y-2">
+      <div className="flex items-stretch gap-2">
+        {order.map((f) => (
+          <button key={f} type="button" aria-pressed={field === f} onClick={() => choose(f)}
+            className={cn('flex min-h-14 flex-1 flex-col items-start justify-center rounded-xl px-2 text-left',
+              field === f ? 'bg-black/50 ring-2 ring-brand' : 'bg-black/30')}>
+            <span className="text-[11px] font-semibold uppercase text-white/60">{names[f]}</span>
+            <span className="font-mono text-xl font-bold tabular-nums">{v[f] || (f === 'n' ? '1' : '—')}</span>
+          </button>
+        ))}
+      </div>
+      <div className="flex justify-end"><UnitSwitch unit={unit} onUnit={onUnit} /></div>
+      <MarkupKeypad value={v[field]} fresh={fresh} onChange={(s) => { setFresh(false); setV({ ...v, [field]: field === 'n' ? s.replace(/[^\d]/g, '') : s }); }} integer={field === 'n'} />
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" disabled={last} onClick={() => choose(order[order.indexOf(field) + 1])}
+          className="min-h-14 rounded-xl bg-white/10 text-base font-bold disabled:opacity-40">{t('markup.keypad.next')} →</button>
+        <button type="button" onClick={() => onCommit(v)}
+          className="min-h-14 rounded-xl bg-brand text-base font-bold text-white">{t('markup.keypad.done')}</button>
+      </div>
+    </div>
+  );
+}
+
+function LabelEntry({ initial, canRemove, onCommit }: { initial: string; canRemove: boolean; onCommit: (text: string) => void }) {
+  const { t } = useTranslation();
+  const [text, setText] = useState(initial);
+  return (
+    <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); onCommit(text); }}>
+      <input
+        autoFocus
+        value={text}
+        maxLength={80}
+        onChange={(e) => setText(e.target.value)}
+        placeholder={t('markup.label.placeholder')}
+        aria-label={t('markup.label.title')}
+        className="min-h-12 w-full rounded-xl border border-white/20 bg-black/40 px-3 text-base text-white placeholder:text-white/40 focus:border-brand focus:outline-none"
+      />
+      <div className="grid grid-cols-2 gap-2">
+        {canRemove
+          ? <button type="button" onClick={() => onCommit('')} className="min-h-14 rounded-xl bg-white/10 text-base font-bold">{t('markup.label.remove')}</button>
+          : <span />}
+        <button type="submit" className="min-h-14 rounded-xl bg-brand text-base font-bold text-white">{t('markup.label.save')}</button>
+      </div>
+    </form>
+  );
+}
+
+function FeedbackEntry({ onSend, onDone }: { onSend: (text: string) => Promise<void>; onDone: () => void }) {
+  const { t } = useTranslation();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!text.trim() || busy) return;
+        setBusy(true);
+        try {
+          await onSend(text.trim());
+          onDone();
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <textarea
+        autoFocus
+        rows={4}
+        maxLength={2000}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder={t('markup.feedback.placeholder')}
+        aria-label={t('markup.feedback.title')}
+        className="w-full rounded-xl border border-white/20 bg-black/40 px-3 py-2 text-base text-white placeholder:text-white/40 focus:border-brand focus:outline-none"
+      />
+      <button type="submit" disabled={!text.trim() || busy}
+        className="min-h-14 w-full rounded-xl bg-brand text-base font-bold text-white disabled:opacity-50">{t('markup.feedback.send')}</button>
+    </form>
+  );
+}

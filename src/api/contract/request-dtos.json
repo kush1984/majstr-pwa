@@ -12,6 +12,9 @@
   "AddTemplatesRequest": {
     "trades": "array"
   },
+  "AdminBetaRequest": {
+    "photoMarkup": "boolean"
+  },
   "AdminCatalogTemplateRequest": {
     "category": "string?",
     "name": "string",
@@ -42,6 +45,10 @@
   "ApplyTemplatesRequest.TemplatePick": {
     "itemIds": "array?",
     "templateId": "string"
+  },
+  "BetaFeedbackRequest": {
+    "feature": "string",
+    "text": "string"
   },
   "BroadcastPreviewRequest": {
     "body": "string",
@@ -679,6 +686,12 @@
     "unit": "string",
     "unitPrice": "number"
   },
+  "WorkActPhotosRequest": {
+    "photoIds": "array"
+  },
+  "WorkActReceiptFromObjectRequest": {
+    "projectReceiptId": "string"
+  },
   "WorkActReceiptRequest": {
     "amount": "number",
     "fiscalFn": "string?",
@@ -686,6 +699,9 @@
     "issuedAt": "string?",
     "label": "string",
     "returnedAmount": "number?"
+  },
+  "WorkActReceiptTwinRequest": {
+    "projectReceiptId": "string?"
   },
   "WorkActSignOfflineRequest": {
     "signerName": "string"

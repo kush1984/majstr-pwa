@@ -52,11 +52,21 @@ export function shouldDehydrateQuery(query: { state: { data: unknown } }): boole
  * logout / login / the dead-session redirect, which must not break if IndexedDB is unavailable
  * (private mode, a quota error, or a test env with no `indexedDB` where `del` throws synchronously).
  */
+/**
+ * The ORIGINAL photos the markup editor keeps for an offline open (features/photos/markup). They are
+ * pictures of clients' homes, so they go with the rest of the local copy at a logout or a dead
+ * session — never left behind for whoever uses the phone next.
+ */
+export const MARKUP_PHOTO_CACHE = 'majstr-markup-photos-v1';
+
 export function clearPersistedCache(): Promise<void> {
+  const photos = typeof caches === 'undefined'
+    ? Promise.resolve()
+    : caches.delete(MARKUP_PHOTO_CACHE).then(() => undefined, () => undefined);
   try {
-    return Promise.resolve(del(CACHE_KEY)).catch(() => undefined);
+    return Promise.all([Promise.resolve(del(CACHE_KEY)).catch(() => undefined), photos]).then(() => undefined);
   } catch {
-    return Promise.resolve();
+    return photos;
   }
 }
 

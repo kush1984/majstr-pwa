@@ -512,6 +512,12 @@ function ReceiptCard({
               {t('receipts.billedOnAct', { number: r.billedOnActNumber ?? '' })}
             </p>
           )}
+          {/* Taken into an act that is not signed yet (V235): the act bills it once signed. */}
+          {!billed && r.inOpenActNumber != null && (
+            <p className="mt-0.5 text-xs text-muted">
+              {t('receipts.inOpenAct', { number: r.inOpenActNumber })}
+            </p>
+          )}
 
           {/* The default state is stated, not implied: «клієнт відшкодовує» is the answer to the
               question the master would otherwise stop and ask himself at the till.

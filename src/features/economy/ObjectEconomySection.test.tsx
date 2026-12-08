@@ -153,7 +153,7 @@ describe('ObjectEconomySection', () => {
     // returns real payments/internals for FREE too (Feature.OBJECT_ECONOMY granted to FREE in
     // PlanConfig), and the component's own isPro check is overridden the same way — so the
     // single lock teaser this used to show for FREE never renders.
-    vi.mocked(economyApi.economy).mockResolvedValue(economyFixture({ pro: { expenses: 3500, profit: 10500 } }));
+    vi.mocked(economyApi.economy).mockResolvedValue(economyFixture({ estimates: [panel({ id: 'e1', name: 'Кухня' }), panel({ id: 'e2', name: 'Ванна' })], pro: { expenses: 3500, profit: 10500 } }));
 
     renderSection('FREE');
 
@@ -165,7 +165,7 @@ describe('ObjectEconomySection', () => {
   });
 
   it('PRO: shows the summary panel and payments, and «Заробіток» is gone for good', async () => {
-    vi.mocked(economyApi.economy).mockResolvedValue(economyFixture({ pro: { expenses: 3500, profit: 10500 } }));
+    vi.mocked(economyApi.economy).mockResolvedValue(economyFixture({ estimates: [panel({ id: 'e1', name: 'Кухня' }), panel({ id: 'e2', name: 'Ванна' })], pro: { expenses: 3500, profit: 10500 } }));
 
     renderSection('PRO');
 
@@ -255,7 +255,7 @@ describe('ObjectEconomySection', () => {
     lines.forEach((line) => expect(line.textContent).not.toMatch(/%/));
   });
 
-  it('a marked-up copy shows «Бригаді / Твоя націнка», and it is not a profit figure', async () => {
+  it('a marked-up copy shows «Бригаді / Ваша націнка», and it is not a profit figure', async () => {
     vi.mocked(economyApi.economy).mockResolvedValue(economyFixture({
       estimates: [panel({
         crewMargin: { crewTotal: 20000, margin: 4000, marginAccepted: 0, unpricedCount: 0, unpricedTotal: 0 },
@@ -266,7 +266,7 @@ describe('ObjectEconomySection', () => {
     renderSection('PRO');
 
     expect(await screen.findByText('Бригаді')).toBeTruthy();
-    expect(screen.getByText('Твоя націнка')).toBeTruthy();
+    expect(screen.getByText('Ваша націнка')).toBeTruthy();
     // The caption is the whole point: it is a difference between two prices, not an earning.
     expect(screen.getByText(/Матеріали, пальне й інше сюди не входять/)).toBeTruthy();
     // Nothing accepted yet — the act line stays off rather than showing a zero.
@@ -295,9 +295,9 @@ describe('ObjectEconomySection', () => {
 
     renderSection('PRO');
 
-    await screen.findByText('Загалом по підписаних');
+    await screen.findByText('Кухня');
     expect(screen.queryByText('Бригаді')).toBeNull();
-    expect(screen.queryByText('Твоя націнка')).toBeNull();
+    expect(screen.queryByText('Ваша націнка')).toBeNull();
   });
 
   /**
@@ -476,7 +476,7 @@ describe('ObjectEconomySection', () => {
     renderSection('FREE');
 
     expect(await screen.findByText('Кухня')).toBeTruthy();
-    expect(screen.getByText(/не враховано/i)).toBeTruthy();
+    expect(screen.getByText(/Не входить у підсумок/)).toBeTruthy();
   });
 
   it('clicking a panel navigates to the read-only estimate view', async () => {
@@ -586,6 +586,7 @@ describe('ObjectEconomySection', () => {
       estimates: [
         panel({ id: 'e1', name: 'Кухня', works: 10000, materials: 5000, markup: 1000, discount: 0, total: 15000, countedInEconomy: true }),
         panel({ id: 'e2', name: 'Ванна', works: 4000, materials: 1000, markup: 0, discount: -500, total: 5000, countedInEconomy: false }),
+        panel({ id: 'e3', name: 'Коридор', works: 2000, materials: 0, markup: 0, discount: 0, total: 2000, countedInEconomy: true }),
       ],
     }));
 
@@ -593,10 +594,22 @@ describe('ObjectEconomySection', () => {
 
     const heading = await screen.findByText('Загалом по підписаних');
     const summary = heading.closest('div') as HTMLElement;
-    // Only e1 counts: works 10000, materials 5000, markup 1000 shown, discount from e2 excluded.
-    expect(within(summary).getByText(money(10000))).toBeTruthy();
+    // e1 + e3 count: works 12000, materials 5000, markup 1000 shown, discount from e2 excluded.
+    expect(within(summary).getByText(money(12000))).toBeTruthy();
     expect(within(summary).getByText(`Надбавка +${money(1000)}`)).toBeTruthy();
     expect(within(summary).queryByText(/Знижка/)).toBeNull();
+  });
+
+  it('no summary panel for ONE counted estimate — it would only repeat its panel', async () => {
+    vi.mocked(economyApi.economy).mockResolvedValue(economyFixture({
+      pro: { expenses: 0, profit: 0 },
+      estimates: [panel({ countedInEconomy: true })],
+    }));
+
+    renderSection('PRO');
+
+    await screen.findByText('Кухня');
+    expect(screen.queryByText('Загалом по підписаних')).toBeNull();
   });
 
   it('no summary panel when nothing is counted (even on PRO)', async () => {

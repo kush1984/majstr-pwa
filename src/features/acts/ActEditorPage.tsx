@@ -37,6 +37,8 @@ import {
 import { isoDay } from './useNewAct.ts';
 import { useEconomy } from '@/features/economy/useEconomy.ts';
 import { ActReceiptsSection, billedOf } from './ActReceiptsSection.tsx';
+import { ActPhotosSection } from './ActPhotosSection.tsx';
+import { useMe } from '@/features/auth/useMe.ts';
 import { flushOutbox } from '@/lib/outbox/outbox.ts';
 import {
   actReceiptsStillQueued, actReceiptsStuck, dropQueuedReceiptsOfAct, mergeQueuedReceipts,
@@ -175,6 +177,7 @@ export function ActEditorPage() {
   const project = useProject(projectId);
   const objectReadOnly = project.data?.readOnly === true;
   const locked = signed || objectReadOnly;
+  const me = useMe();
 
   // ---- header form + entered quantities (seeded once when data arrives) ----
   const [kind, setKind] = useState<WorkActKind>('INTERIM');
@@ -447,13 +450,12 @@ export function ActEditorPage() {
   const unearnedAdvance = useMemo(() => {
     const a = economy.data?.acts;
     if (!a) return null;
-    // WORK-only money, never gross «Отримано» (review P-40). `received` includes the receipts
-    // ticked «повернення за матеріал», which are the client paying a till receipt BACK — the same
-    // split `MaterialRefundSplit.workPaid` makes server-side. Without it a 2 000 ₴ material refund
-    // on a 3 000 ₴ act offered «Зарахувати 2 000» and printed «До сплати 1 000» on a document the
-    // client then signed, for work nobody had paid for.
-    const workPaid = a.received - (economy.data?.materials.refundApplied ?? 0);
-    return Math.max(0, workPaid - a.acceptedByActs);
+    // WORK-only money, never gross «Отримано» (review P-40) — and `acts.received` already IS that:
+    // since the object-money iteration the server sends `MaterialRefundSplit.workPaid` there. It
+    // used to subtract `materials.refundApplied` here as well, which took the client's material
+    // money off TWICE: 10 000 ₴ завдаток + 5 000 ₴ «на матеріал» offered «Зарахувати 5 000» while
+    // the economy tab said «Невідпрацьований аванс 10 000» (lesson-3 rehearsal, 2026-12-07).
+    return Math.max(0, a.received - a.acceptedByActs);
   }, [economy.data]);
   // Never more than this act is worth — `payable` floors at 0 anyway, and offering to credit more
   // than the act bills would read as «the rest carries over», which nothing implements.
@@ -1194,6 +1196,10 @@ export function ActEditorPage() {
             toExpenses={receiptsToExpenses} onToExpensesChange={setReceiptsToExpenses}
             showPhotosInPdf={showReceiptPhotos} onShowPhotosInPdfChange={setShowReceiptPhotos}
             worksFrom={periodFrom || undefined} />
+          {/* «Фото до акта» (V234) — offered with the photo-markup beta; an act that has photos
+              shows them to everyone. */}
+          <ActPhotosSection actId={id} projectId={projectId} locked={locked}
+            offer={Boolean(me.data?.betaPhotoMarkup)} />
         </>
       )}
 

@@ -1,0 +1,151 @@
+import type { ReactNode } from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import '@/lib/i18n.ts';
+import { catalogApi } from '@/api/catalog.ts';
+import { estimatesApi } from '@/api/estimates.ts';
+import { planApi } from '@/api/plan.ts';
+import { projectsApi } from '@/api/projects.ts';
+import { toast } from '@/hooks/useToast.ts';
+import type { CatalogItemResponse, EstimateSummary } from '@/api/types.ts';
+import { anEstimate } from '@/test/factories.ts';
+import type { PlanLimits, ProjectResponse } from '@/api/types.ts';
+import { type MarkupLayer, emptyLayer } from './markupModel.ts';
+import { PhotoToEstimateSheet } from './PhotoToEstimateSheet.tsx';
+import { PLAN_LIMITS_KEY } from '@/features/plan/usePlanLimits.ts';
+
+vi.mock('@/api/catalog.ts', () => ({
+  catalogApi: { list: vi.fn(), create: vi.fn(), categories: vi.fn(), search: vi.fn() },
+}));
+vi.mock('@/api/estimates.ts', () => ({
+  estimatesApi: { addItemsFromCatalogBatch: vi.fn(), listForProject: vi.fn(), createForProject: vi.fn() },
+}));
+vi.mock('@/api/projects.ts', () => ({
+  projectsApi: { get: vi.fn() },
+}));
+vi.mock('@/api/plan.ts', () => ({
+  planApi: { limits: vi.fn() },
+}));
+vi.mock('@/hooks/useToast.ts', () => ({
+  toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
+}));
+
+const pos = (id: string, name: string, unit: CatalogItemResponse['unit'], price: number): CatalogItemResponse =>
+  ({ id, name, category: null, trade: 'ELECTRICAL', customTradeId: null, customTradeName: null, type: 'WORK', unit,
+    defaultPrice: price, sortOrder: 0, createdAt: '' });
+
+const catalog = [
+  pos('sock', 'Встановлення розетки', 'PIECE', 180),
+  pos('c25', 'Прокладання кабелю 3×2,5', 'M', 45),
+  pos('pipe', 'Монтаж труби водопроводу', 'M', 120),
+];
+
+const estimate = (id: string, status: EstimateSummary['status'], name: string, updatedAt: string): EstimateSummary =>
+  ({ id, projectId: 'p1', name, status, validUntil: null, createdAt: updatedAt, updatedAt, countInEconomy: true });
+
+const layer: MarkupLayer = {
+  ...emptyLayer(2000, 1500),
+  items: [
+    { id: 'a', kind: 'point', p: { x: 1, y: 1 }, type: 'socket', color: 'yellow' },
+    { id: 'b', kind: 'point', p: { x: 2, y: 2 }, type: 'socket', color: 'yellow' },
+    { id: 'r', kind: 'route', type: 'sockets', pts: [{ x: 0, y: 0 }, { x: 10, y: 0 }], mm: 7400, source: 'manual', color: 'yellow' },
+    { id: 'h', kind: 'route', type: 'heating', pts: [{ x: 0, y: 0 }, { x: 10, y: 0 }], mm: 2000, source: 'manual', color: 'orange' },
+  ],
+};
+
+function renderSheet(l: MarkupLayer = layer, onClose = vi.fn(), limits: Partial<PlanLimits> = { maxEstimatesPerProject: null }) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  qc.setQueryData(PLAN_LIMITS_KEY, limits);
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={qc}><MemoryRouter>{children}</MemoryRouter></QueryClientProvider>
+  );
+  render(<PhotoToEstimateSheet open projectId="p1" layer={l} onClose={onClose} />, { wrapper });
+  return onClose;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+  vi.mocked(catalogApi.list).mockResolvedValue(catalog);
+  vi.mocked(projectsApi.get).mockResolvedValue({ id: 'p1', estimatesCreated: 3 } as ProjectResponse);
+  vi.mocked(planApi.limits).mockResolvedValue({ maxEstimatesPerProject: null } as PlanLimits);
+  vi.mocked(estimatesApi.addItemsFromCatalogBatch).mockResolvedValue(anEstimate());
+  vi.mocked(estimatesApi.listForProject).mockResolvedValue([
+    estimate('old', 'DRAFT', 'Стара', '2026-12-01T10:00:00Z'),
+    estimate('signed', 'SIGNED', 'Підписаний', '2026-12-06T10:00:00Z'),
+    estimate('new', 'SENT', 'Електрика', '2026-12-05T10:00:00Z'),
+  ]);
+});
+
+describe('«В кошторис з фото»', () => {
+  it('pre-fills what fits, leaves the rest to him, and adds the ticked lines to the newest open estimate', async () => {
+    const onClose = renderSheet();
+    expect(await screen.findByText('Прокладання кабелю 3×2,5')).toBeTruthy();
+    expect(screen.getByText('Встановлення розетки')).toBeTruthy();
+    expect(screen.getAllByText('Підібрано за назвою — перевірте')).toHaveLength(2);
+    // Heating has no position in his catalog: unticked, «Обрати позицію».
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Опалення' }).checked).toBe(false);
+    expect(screen.getByText('Обрати позицію з каталогу')).toBeTruthy();
+    // A signed estimate is not offered; the newest open one is chosen.
+    expect(screen.getByRole<HTMLSelectElement>('combobox').value).toBe('new');
+    expect(screen.queryByRole('option', { name: 'Підписаний' })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Кількість: Розетка'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Додати 2 рядки' }));
+
+    await waitFor(() => expect(estimatesApi.addItemsFromCatalogBatch).toHaveBeenCalled());
+    const [estimateId, entries] = vi.mocked(estimatesApi.addItemsFromCatalogBatch).mock.calls[0];
+    expect(estimateId).toBe('new');
+    expect(entries.map(({ catalogItemId, quantity }) => ({ catalogItemId, quantity }))).toEqual([
+      { catalogItemId: 'sock', quantity: 3 },
+      { catalogItemId: 'c25', quantity: 7.4 },
+    ]);
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    // Next time his choices come back as his, not as a guess.
+    expect(JSON.parse(localStorage.getItem('majstr.markupToEstimate.v1') ?? '{}')).toEqual({ 'point:socket': 'sock', 'route:sockets': 'c25' });
+  });
+
+  it('a position picked by hand from his catalog ticks the row', async () => {
+    renderSheet();
+    fireEvent.click(await screen.findByText('Обрати позицію з каталогу'));
+    fireEvent.change(screen.getByLabelText('Пошук у каталозі'), { target: { value: 'труб' } });
+    fireEvent.click(screen.getByText('Монтаж труби водопроводу'));
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Опалення' }).checked).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Додати 3 рядки' }).disabled).toBe(false);
+  });
+
+  it('no open estimate is no dead end: one tap creates it and adds into it', async () => {
+    vi.mocked(estimatesApi.listForProject).mockResolvedValue([estimate('signed', 'SIGNED', 'Підписаний', '2026-12-06T10:00:00Z')]);
+    vi.mocked(estimatesApi.createForProject).mockResolvedValue(anEstimate({ id: 'created' }));
+    const onClose = renderSheet();
+    expect(await screen.findByText(/створимо новий/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Створити кошторис і додати 2 рядки' }));
+    await waitFor(() => expect(estimatesApi.addItemsFromCatalogBatch).toHaveBeenCalled());
+    expect(vi.mocked(estimatesApi.createForProject).mock.calls[0][0]).toBe('p1');
+    // Into the estimate the create returned (online: the server's answer, same id as the header).
+    expect(vi.mocked(estimatesApi.addItemsFromCatalogBatch).mock.calls[0][0]).toBe('created');
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it('at the FREE estimate cap it says so instead of creating one the server refuses', async () => {
+    vi.mocked(estimatesApi.listForProject).mockResolvedValue([estimate('signed', 'SIGNED', 'Підписаний', '2026-12-06T10:00:00Z')]);
+    renderSheet(layer, vi.fn(), { maxEstimatesPerProject: 3 });
+    expect(await screen.findByText(/кошториси на обʼєкт/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Створити кошторис/ })).toBeNull();
+  });
+
+  it('after adding, the toast offers to open that estimate', async () => {
+    renderSheet();
+    fireEvent.click(await screen.findByRole('button', { name: 'Додати 2 рядки' }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    const opts = vi.mocked(toast.success).mock.calls[0][1] as { action?: { label: string } };
+    expect(opts.action?.label).toBe('Відкрити кошторис');
+  });
+
+  it('nothing counted on the photo: says what to draw', () => {
+    renderSheet(emptyLayer(10, 10));
+    expect(screen.getByText(/поставте точки/)).toBeTruthy();
+  });
+});

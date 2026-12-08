@@ -40,7 +40,7 @@ describe('CrewMarginLine', () => {
 
     const line = screen.getByTestId('crew-margin-line').textContent ?? '';
     expect(line).toContain('Бригаді');
-    expect(line).toContain('Твоя націнка');
+    expect(line).toContain('Ваша націнка');
     // 100 × 200 = 20 000 to the crew; 30 000 − 20 000 = +10 000 left.
     expect(digitsOf(line)).toContain('20000');
     expect(digitsOf(line)).toContain('+10000');

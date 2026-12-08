@@ -265,6 +265,38 @@ export async function patchPendingCreate(
   });
 }
 
+/**
+ * Replace every queued op of one entity with the newest statement about it — or with none.
+ *
+ * <p>For an entity whose every write is its WHOLE state (a photo's markup: a save or a removal).
+ * {@link enqueueLatest} folds a save into an older save, but not a removal into a save, and an
+ * ONLINE write never looked at the queue at all: a save left there offline replayed AFTER the newer
+ * one made online and wrote the old drawing back, and a removal made online came undone the same
+ * way. Whatever is queued is older than what the master just did, so it goes — blocked ops too,
+ * since this write supersedes what they were refused for. An op already in the air is left alone:
+ * its request is gone, and pulling the row would only hide it.</p>
+ */
+export async function replaceQueued(entity: string, entityId: string, op: NewOutboxOp | null): Promise<void> {
+  await outboxDb.transaction('rw', outboxDb.ops, async () => {
+    const older = await outboxDb.ops
+      .where('entityId')
+      .equals(entityId)
+      .filter((o) => o.entity === entity && (o.seq === undefined || !inFlight.has(o.seq)))
+      .primaryKeys();
+    if (older.length > 0) await outboxDb.ops.bulkDelete(older);
+    if (op) {
+      await outboxDb.ops.add({
+        ...op,
+        ownerId: op.ownerId ?? tokens.ownerId() ?? undefined,
+        status: 'pending',
+        attempts: 0,
+        createdAt: op.createdAt ?? Date.now(),
+      });
+    }
+  });
+  await refreshPending();
+}
+
 /** Drop a create that has not replayed yet — the offline equivalent of deleting the row. */
 export async function dropPendingCreate(entity: string, entityId: string): Promise<boolean> {
   const removed = await outboxDb.ops
