@@ -48,14 +48,26 @@ function renderSection() {
 beforeEach(() => vi.clearAllMocks());
 
 describe('ActsSection', () => {
-  it('empty object: the «＋» is the ONE create action, and the teaching empty state shows', async () => {
+  it('empty object: the teaching empty state carries its own «Новий акт» button, as estimates do', async () => {
     vi.mocked(actsApi.list).mockResolvedValue([]);
 
     renderSection();
 
     expect(await screen.findByText('Актів ще немає')).toBeTruthy();
-    // The dashed «+ Новий акт» beside the «＋» was the same action twice.
-    expect(screen.getAllByRole('button', { name: '+ Новий акт' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '＋ Новий акт' }));
+    await waitFor(() => expect(screen.getByTestId('loc').textContent).toMatch(/^\/acts\/new\?project=p1/));
+  });
+
+  it('the button sits under the list, and is gone while an act is open', async () => {
+    vi.mocked(actsApi.list).mockResolvedValue([act({ status: 'SIGNED' })]);
+    const { unmount } = renderSection();
+    expect(await screen.findByRole('button', { name: '＋ Новий акт' })).toBeTruthy();
+    unmount();
+
+    vi.mocked(actsApi.list).mockResolvedValue([act({ status: 'DRAFT' })]);
+    renderSection();
+    expect(await screen.findByText('Спершу завершіть відкритий акт')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '＋ Новий акт' })).toBeNull();
   });
 
   it('«+ Новий акт» only opens the editor — nothing is created until «Зберегти»', async () => {

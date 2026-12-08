@@ -437,6 +437,12 @@ describe('CashFlowPage', () => {
     // No picker, no list, nothing to choose: the screen already pulls every object.
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.queryByText('Без обʼєкта')).toBeNull();
+    // No category either — «Аванс» here was read as a client's advance; the sheet says where that goes.
+    expect(screen.queryByRole('button', { name: 'Аванс' })).toBeNull();
+    expect(screen.getByText(/до обʼєктів вони не потрапляють/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Витратив' }));
+    expect(screen.queryByRole('button', { name: 'Пальне' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Отримав' }));
 
     fireEvent.change(screen.getByPlaceholderText('0'), { target: { value: '5000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Зберегти' }));

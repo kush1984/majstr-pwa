@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { EmptyState } from '@/components/EmptyState.tsx';
+import { Button } from '@/components/Button.tsx';
 import { ErrorState } from '@/components/ErrorState.tsx';
 import { useOnline } from '@/lib/useOnline.ts';
 import { Spinner } from '@/components/Spinner.tsx';
@@ -64,12 +65,16 @@ export function ActsSection({ objectId, objectCreatedAt, readOnly = false }: {
     else if (!online) toast.info(t('acts.newActNeedsConnection'));
     else newAct.start(list);
   };
+  // The tab's own button, as on «Кошториси» (owner, 2026-12-08: the «＋» alone went unnoticed on a
+  // wide screen). Only when an act can be started — a blocked one is explained by the line above.
+  const newActButton = !readOnly && block === null && (
+    <Button onClick={onFab} disabled={!online}>＋ {t('acts.newActButton')}</Button>
+  );
 
   return (
     // pb-24: the last row (or the empty state's text) must be able to scroll clear of the «＋».
     <div className="space-y-3 pb-24">
-      {/* The «＋» is the tab's ONE create action (it also says why it is blocked); the line below
-          only explains. A dashed «+ Новий акт» beside it was the same action twice. */}
+      {/* The «＋» also says why it is blocked; the line below only explains. */}
       {!readOnly && <Fab ariaLabel={t('acts.newAct')} onClick={onFab} />}
       <div>
         {!online && block === null && (
@@ -88,13 +93,15 @@ export function ActsSection({ objectId, objectCreatedAt, readOnly = false }: {
       </div>
 
       {list.length === 0 ? (
-        <EmptyState icon="📑" title={t('acts.emptyTitle')} text={t('acts.emptyText')} />
+        <EmptyState icon="📑" title={t('acts.emptyTitle')} text={t('acts.emptyText')} action={newActButton || undefined} />
       ) : (
         <div className="space-y-2">
           {list.map((a) => (
             <ActRow key={a.id} act={a} onDelete={() => setConfirmDelete(a)}
               onMoveStatus={(status) => moveStatus(a.id, status)} />
           ))}
+          {/* Its own width, set apart from the last row — as the estimates' button. */}
+          {newActButton && <div className="flex justify-center pt-4">{newActButton}</div>}
         </div>
       )}
 

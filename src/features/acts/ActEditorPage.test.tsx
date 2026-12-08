@@ -186,6 +186,19 @@ describe('ActEditorPage (new act)', () => {
     expect(vi.mocked(actsApi.replaceItems).mock.calls[0][1].items).toHaveLength(1);
   });
 
+  it('«Надіслати» on a new act asks to save it, creates it and opens the link', async () => {
+    renderNewEditor();
+    const row = (await screen.findByText('Шпаклювання стін')).closest('.rounded-card') as HTMLElement;
+    fireEvent.click(within(row).getByRole('checkbox'));
+
+    fireEvent.click(screen.getByRole('button', { name: '📤 Надіслати' }));
+    expect(await screen.findByText('Спершу збережемо акт')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Зберегти і надіслати' }));
+
+    await waitFor(() => expect(actsApi.create).toHaveBeenCalledTimes(1));
+    expect(await screen.findByDisplayValue(/\?a=TOK/)).toBeTruthy();
+  });
+
   it('receipts wait for the first save — there is no act row to attach a photo to', async () => {
     renderNewEditor();
 
@@ -606,6 +619,43 @@ describe('ActEditorPage', () => {
     fireEvent.click(share[share.length - 1]);
 
     expect(await screen.findByDisplayValue(/\?a=TOK/)).toBeTruthy();
+  });
+
+  it('«Надіслати» sits beside «Зберегти»; an unsaved act asks first and saves-and-sends in one tap', async () => {
+    // Owner, 2026-12-08: the 🔗 up top went unnoticed, and a silent save before sending surprised.
+    renderEditor();
+    const row = (await screen.findByText('Шпаклювання стін')).closest('.rounded-card') as HTMLElement;
+    fireEvent.click(within(row).getByRole('checkbox'));
+
+    fireEvent.click(screen.getByRole('button', { name: '📤 Надіслати' }));
+    expect(await screen.findByText('Спершу збережемо зміни')).toBeTruthy();
+    expect(actsApi.replaceItems).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Зберегти і надіслати' }));
+    await waitFor(() => expect(actsApi.replaceItems).toHaveBeenCalled());
+    expect(await screen.findByDisplayValue(/\?a=TOK/)).toBeTruthy();
+  });
+
+  it('a saved act sends without asking', async () => {
+    renderEditor();
+    await screen.findByText('Шпаклювання стін');
+
+    fireEvent.click(screen.getByRole('button', { name: '📤 Надіслати' }));
+    expect(await screen.findByDisplayValue(/\?a=TOK/)).toBeTruthy();
+    expect(screen.queryByText('Спершу збережемо зміни')).toBeNull();
+  });
+
+  it('«Що далі?» offers sending, the paper signature and the PDF in words', async () => {
+    renderEditor();
+    const row = (await screen.findByText('Шпаклювання стін')).closest('.rounded-card') as HTMLElement;
+    fireEvent.click(within(row).getByRole('checkbox'));
+    const block = screen.getByTestId('act-next-step');
+
+    expect(within(block).getByText('Акт готовий?')).toBeTruthy();
+    expect(within(block).getByRole('button', { name: '📤 Надіслати клієнту на підпис' })).toBeTruthy();
+    expect(within(block).getByRole('button', { name: /📄 Відкрити PDF/ })).toBeTruthy();
+    fireEvent.click(within(block).getByRole('button', { name: /Клієнт поруч/ }));
+    expect(await screen.findByPlaceholderText('Хто підписав (замовник)')).toBeTruthy();
   });
 });
 

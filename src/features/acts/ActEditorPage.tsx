@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProject } from '@/features/projects/useProjects.ts';
 import { ReadOnlyObjectBanner } from '@/features/plan/ReadOnlyObjectBanner.tsx';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/Button.tsx';
 import { EmptyState } from '@/components/EmptyState.tsx';
@@ -45,6 +45,7 @@ import {
   usePendingActReceipts,
 } from './offlineReceipts.ts';
 import { ActShareSheet } from './ActShareSheet.tsx';
+import { ActNextStep } from './ActNextStep.tsx';
 import { isSenderNameRequired, senderSheetStore, useSenderGate } from '@/features/sender/senderGate.ts';
 import { ACT_UNITS } from '@/api/types.ts';
 import { ACT_STATUS_VARIANT } from '@/lib/labels.ts';
@@ -210,6 +211,10 @@ export function ActEditorPage() {
   const [signerName, setSignerName] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  // The act the share sheet addresses — a new act's id exists only once «Зберегти і надіслати» made it.
+  const [shareId, setShareId] = useState<string | null>(null);
+  // «Спершу збережемо»: what waits for the master's yes — the act he hands over is the one on screen.
+  const [saveFirst, setSaveFirst] = useState<'share' | 'pdf' | null>(null);
   // The form as it was seeded or last saved — the reference the dirty check compares against.
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const [savedMoney, setSavedMoney] = useState<string | null>(null);
@@ -234,6 +239,16 @@ export function ActEditorPage() {
    * happened: anything he had not saved did not make it into what the client accepted, and
    * discovering that from a 409 on the next Save is finding out too late.</p>
    */
+  // «Зберегти і надіслати» on a new act lands here on the act's real URL — open what was asked for.
+  const location = useLocation();
+  const shareOnArrival = !isNew && (location.state as { share?: boolean } | null)?.share === true;
+  useEffect(() => {
+    if (!shareOnArrival) return;
+    setShareId(id);
+    setShareOpen(true);
+    void navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [shareOnArrival, id, navigate, location.pathname, location.search]);
+
   const wasSigned = useRef(false);
   const selfSigning = useRef(false);
   const handingOver = useRef(false); // see `once` below
@@ -784,22 +799,42 @@ export function ActEditorPage() {
    * too. Saving first is the only honest answer; a receipt still in the queue blocks it for the
    * same reason it blocks a signature.</p>
    */
-  const beforeHandingOver = async (): Promise<boolean> => {
+  const beforeHandingOver = async (then: 'share' | 'pdf'): Promise<string | null> => {
     if (invalid) {
       toast.error(t('acts.fixFields'));
-      return false;
+      return null;
     }
-    if (!(await queuedReceiptsClear())) return false;
-    if (!dirty) return true;
+    // A new act has no receipts — they wait for its first save.
+    if (!isNew && !(await queuedReceiptsClear())) return null;
+    if (!isNew && !dirty) return id;
     try {
-      await persist();
+      const savedId = await persist();
       setSavedSnapshot(currentSnapshot);
       setSavedMoney(currentMoney);
-      return true;
+      if (isNew) {
+        // Born just now: onto its real URL, and the share sheet follows it there (`state.share`).
+        skipLeaveGuard.current = true;
+        void navigate(routes.act(savedId), { replace: true, state: then === 'share' ? { share: true } : null });
+      }
+      return savedId;
     } catch (err) {
       toast.error(toAppError(err).message);
-      return false;
+      return null;
     }
+  };
+
+  /**
+   * Share and PDF hand the act to someone else, so an unsaved one is ASKED about first (owner,
+   * 2026-12-08) — «Зберегти і надіслати» in one tap, instead of a silent save or a hunt for the
+   * button. The yes is a tap, so the PDF tab is still reserved inside it (iOS).
+   */
+  const handOver = (what: 'share' | 'pdf') => {
+    if (invalid) {
+      toast.error(t('acts.fixFields'));
+      return;
+    }
+    if (isNew || dirty) setSaveFirst(what);
+    else void (what === 'share' ? onShare() : onPdf());
   };
 
   // An unreadable field is caught BEFORE the signature sheet opens: the master types the client's
@@ -825,7 +860,11 @@ export function ActEditorPage() {
   const onShare = once(async () => {
     // The act's link carries his name (V190: registration no longer asks for it).
     if ((await ensureSender()) === 'cancelled') return;
-    if (await beforeHandingOver()) setShareOpen(true);
+    const actId = await beforeHandingOver('share');
+    if (actId) {
+      setShareId(actId);
+      setShareOpen(true);
+    }
   });
 
   const onPdf = once(async () => {
@@ -847,12 +886,13 @@ export function ActEditorPage() {
       if (sender !== 'cancelled') toast.info(t('sender.tapAgainPdf'));
       return;
     }
-    if (!(await beforeHandingOver())) {
+    const actId = await beforeHandingOver('pdf');
+    if (!actId) {
       tab.cancel();
       return;
     }
     try {
-      await tab.open(() => actsApi.fetchPdf(id), `akt-${act.data?.number ?? ''}.pdf`);
+      await tab.open(() => actsApi.fetchPdf(actId), act.data ? `akt-${act.data.number}.pdf` : 'akt.pdf');
     } catch (err) {
       if (isSenderNameRequired(err)) {
         if (await senderSheetStore.request()) toast.info(t('sender.tapAgainPdf'));
@@ -912,7 +952,7 @@ export function ActEditorPage() {
         )}
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {act.data && (
-            <button type="button" onClick={() => void onShare()} aria-label={t('acts.share')}
+            <button type="button" onClick={() => handOver('share')} aria-label={t('acts.share')}
               className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface-sunken text-base text-primary">🔗</button>
           )}
           {/* Everything but «Зберегти» (the bottom bar) lives here — a FAB carries ONE action, and
@@ -927,7 +967,7 @@ export function ActEditorPage() {
                     <ActionMenuItem icon="✍️" label={t('acts.sign')} onClick={() => { close(); void startSign(); }} />
                   )}
                   {act.data && (
-                    <ActionMenuItem icon="📄" label={t('acts.pdf')} onClick={() => { close(); void onPdf(); }} />
+                    <ActionMenuItem icon="📄" label={t('acts.pdf')} onClick={() => { close(); handOver('pdf'); }} />
                   )}
                   {!objectReadOnly && (act.data?.status === 'DRAFT' || act.data?.status === 'REJECTED') && (
                     <ActionMenuItem icon="🗑" label={t('common.delete')} danger
@@ -1263,17 +1303,43 @@ export function ActEditorPage() {
       </Section>
 
 
+      <ActNextStep
+        status={act.data?.status}
+        canSign={!locked}
+        onShare={() => handOver('share')}
+        onSign={() => void startSign()}
+        onPdf={() => handOver('pdf')}
+      />
+
+      {/* «Зберегти» and «Надіслати» side by side, in reach of the thumb at any depth (owner,
+          2026-12-08: the 🔗 up top went unnoticed). */}
       {!locked && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3">
-          <div className="mx-auto max-w-2xl">
-            <Button fullWidth
+          <div className="mx-auto flex max-w-2xl gap-2">
+            <Button fullWidth variant="secondary"
               loading={create.isPending || updateHeader.isPending || replaceItems.isPending}
               onClick={() => void onSave()}>
               {dirty ? t('common.save') + ' •' : t('common.save')}
             </Button>
+            <Button fullWidth onClick={() => handOver('share')}>
+              {t(act.data?.status === 'SENT' ? 'acts.bar.link' : 'acts.bar.send')}
+            </Button>
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={saveFirst !== null}
+        title={t(isNew ? 'acts.saveFirst.titleNew' : 'acts.saveFirst.title')}
+        message={t('acts.saveFirst.text')}
+        confirmLabel={t(saveFirst === 'pdf' ? 'acts.saveFirst.pdf' : 'acts.saveFirst.share')}
+        onConfirm={() => {
+          const what = saveFirst;
+          setSaveFirst(null);
+          if (what === 'share') void onShare();
+          else if (what === 'pdf') void onPdf();
+        }}
+        onClose={() => setSaveFirst(null)} />
 
       <Modal open={signOpen} onClose={() => setSignOpen(false)} dismissable={!signing} title={t('acts.signTitle')}>
         <div className="space-y-3">
@@ -1301,7 +1367,9 @@ export function ActEditorPage() {
         })}
         onClose={() => setConfirmDelete(false)} />
 
-      {!isNew && <ActShareSheet actId={id} open={shareOpen} onClose={() => setShareOpen(false)} />}
+      {(shareId ?? (isNew ? null : id)) && (
+        <ActShareSheet actId={shareId ?? id} open={shareOpen} onClose={() => setShareOpen(false)} />
+      )}
 
       {/* Unsaved edits + an in-app back/swipe → an explicit choice instead of silent loss. */}
       <ConfirmDialog

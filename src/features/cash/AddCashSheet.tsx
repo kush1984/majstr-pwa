@@ -70,7 +70,9 @@ export function AddCashSheet({
   // Same rule as the direction toggle: offer only what that row's table actually has. Neither a
   // plan payment nor a till receipt has a category — a `project_receipt` is a photographed slip
   // with a label and a sum — so a chip row there would invent a field and discard the answer.
-  const hasCategory = kind === 'PERSONAL' || kind === 'OBJECT_EXPENSE';
+  // His own row asks none either (owner, 2026-12-08): «Аванс» here read as a client's advance and
+  // was written where no object sees it. A category an old row carries is kept as it is.
+  const hasCategory = kind === 'OBJECT_EXPENSE';
 
   const [direction, setDirection] = useState<CashDirection>('INCOME');
   const [amount, setAmount] = useState('');
@@ -196,6 +198,13 @@ export function AddCashSheet({
         {entry?.projectName && (
           <p className="rounded-xl border border-border bg-surface-sunken px-3 py-2 text-xs text-muted">
             {t('cash.fromObject', { name: entry.projectName })}
+          </p>
+        )}
+
+        {/* His own money only — said up front, so a client's advance is not written here. */}
+        {kind === 'PERSONAL' && (
+          <p className="rounded-xl border border-border bg-surface-sunken px-3 py-2 text-xs text-muted">
+            {t('cash.personalHint')}
           </p>
         )}
 
