@@ -240,33 +240,45 @@ function Lines({ projectId, estimateId, quantities, onDone }: {
                   {q.unknown > 0 && t('markup.toEstimate.unknown', { count: q.unknown })}
                 </p>
               )}
-              {r.item ? (
+              {r.item && !maybe[q.key].some((m) => m.id === r.item?.id) ? (
+                // His own pick (or the remembered / best one) — the proposals stay listed under it, so
+                // trying another position never loses them (owner, 2026-12-08).
                 <button
                   type="button"
                   onClick={() => setPicking(q)}
                   aria-label={t('markup.toEstimate.change', { name: r.item.name })}
-                  className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-lg bg-surface-sunken px-3 text-left text-sm"
+                  className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-lg border-2 border-brand bg-brand-soft px-3 text-left text-sm"
                 >
+                  <span aria-hidden className="text-brand">✓</span>
                   <span className="min-w-0 flex-1 truncate text-primary">{r.item.name}</span>
                   <span className="flex-shrink-0 tabular-nums text-muted">{formatMoney(r.item.defaultPrice)}</span>
                   <span aria-hidden className="text-faint">›</span>
                 </button>
-              ) : (
+              ) : null}
+              {(maybe[q.key].length > 0 || !r.item) && (
                 <div className="mt-2 space-y-1.5">
                   {maybe[q.key].length > 0 && (
                     <>
-                      <p className="text-xs font-semibold text-muted">{t('markup.toEstimate.maybe')}</p>
-                      {maybe[q.key].map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => edit(q.key, { item, why: null, on: q.qty > 0 || fromInput(r.qty) !== null })}
-                          className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-border px-3 text-left text-sm"
-                        >
-                          <span className="min-w-0 flex-1 text-primary">{item.name}</span>
-                          <span className="flex-shrink-0 tabular-nums text-muted">{formatMoney(item.defaultPrice)}</span>
-                        </button>
-                      ))}
+                      <p className="text-xs font-semibold text-muted">
+                        {r.item ? t('markup.toEstimate.proposed') : t('markup.toEstimate.maybe')}
+                      </p>
+                      {maybe[q.key].map((item) => {
+                        const picked = r.item?.id === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            aria-pressed={picked}
+                            onClick={() => edit(q.key, { item, why: null, on: q.qty > 0 || fromInput(r.qty) !== null })}
+                            className={cn('flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm',
+                              picked ? 'border-2 border-brand bg-brand-soft' : 'border border-border')}
+                          >
+                            {picked && <span aria-hidden className="text-brand">✓</span>}
+                            <span className="min-w-0 flex-1 text-primary">{item.name}</span>
+                            <span className="flex-shrink-0 tabular-nums text-muted">{formatMoney(item.defaultPrice)}</span>
+                          </button>
+                        );
+                      })}
                     </>
                   )}
                   <button

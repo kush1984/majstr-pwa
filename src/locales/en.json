@@ -3042,7 +3042,11 @@
       "estimate": "Add to the estimate",
       "measurements": "Save to measurements",
       "oneSide": "{{what}}: {{value}} m — you will type the other side",
-      "done": "Done ✓ Again, or move on",
+      "done": "Already added ✓ Tap to add again",
+      "earlier": {
+        "estimate": "Already added from this photo — it all goes in again, check the estimate",
+        "measurements": "Already saved from this photo — one more surface will be written"
+      },
       "leave": "Back to the photos"
     },
     "toMeasurements": {
@@ -3087,6 +3091,7 @@
       "unknown_other": "{{count}} more routes without a length",
       "pick": "Pick a position from the catalog",
       "pickFor": "Position for «{{name}}»",
+      "proposed": "Suggested:",
       "maybe": "Perhaps one of these — tap it:",
       "other": "Another position from the catalog",
       "change": "Change the position: {{name}}",

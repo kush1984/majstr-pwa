@@ -53,7 +53,13 @@ describe('«Що далі?»', () => {
 
   it('a done step says so and stays tappable', () => {
     renderNext([...sockets, ...wall], { done: { estimate: true, measurements: false } });
-    expect(screen.getByText(/Готово ✓/)).toBeTruthy();
+    expect(screen.getByText(/Вже додано ✓/)).toBeTruthy();
+  });
+
+  it('a photo changed since it was taken warns that taking again adds it all once more', () => {
+    renderNext([...sockets, ...wall], { earlier: { estimate: true, measurements: false } });
+    expect(screen.getByText(/З цього фото вже додавали/)).toBeTruthy();
+    expect(screen.queryByText(/З цього фото вже зберігали/)).toBeNull();
   });
 
   it('a single typed side says the other one will be asked', () => {

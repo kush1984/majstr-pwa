@@ -107,6 +107,23 @@ describe('«В кошторис з фото»', () => {
     expect(JSON.parse(localStorage.getItem('majstr.markupToEstimate.v1') ?? '{}')).toEqual({ 'point:socket': 'sock', 'route:sockets': 'c25' });
   });
 
+  it('the proposals stay after he tries his own position, and one tap takes a proposal back', async () => {
+    vi.mocked(catalogApi.list).mockResolvedValue([
+      pos('c25', 'Прокладання кабелю 3×2,5', 'M', 45),
+      pos('c15', 'Прокладання кабелю 3×1,5', 'M', 40),
+      pos('gofra', 'Монтаж гофри', 'M', 20),
+    ]);
+    renderSheet({ ...layer, items: layer.items.filter((i) => i.id === 'r') });
+    fireEvent.click(await screen.findByText('Інша позиція з каталогу'));
+    fireEvent.click(screen.getByText('Монтаж гофри'));
+    // His pick on top, the proposals still listed under it.
+    expect(screen.getByRole('button', { name: 'Змінити позицію: Монтаж гофри' })).toBeTruthy();
+    expect(screen.getByText('Запропоновані:')).toBeTruthy();
+    fireEvent.click(screen.getByText('Прокладання кабелю 3×1,5'));
+    expect(screen.queryByRole('button', { name: 'Змінити позицію: Монтаж гофри' })).toBeNull();
+    expect(screen.getByRole('button', { name: /Прокладання кабелю 3×1,5/, pressed: true })).toBeTruthy();
+  });
+
   it('a position picked by hand from his catalog ticks the row', async () => {
     renderSheet();
     fireEvent.click(await screen.findByText('Обрати позицію з каталогу'));

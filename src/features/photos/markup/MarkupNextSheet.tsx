@@ -40,11 +40,13 @@ export function useMeasurementsPreview(layer: MarkupLayer): string | null {
   }, [layer, t]);
 }
 
-export function MarkupNextSheet({ open, layer, measurementsAllowed, done, onEstimate, onMeasurements, onLeave }: {
+export function MarkupNextSheet({ open, layer, measurementsAllowed, done, earlier, onEstimate, onMeasurements, onLeave }: {
   open: boolean;
   layer: MarkupLayer;
   measurementsAllowed: boolean;
   done: { estimate: boolean; measurements: boolean };
+  /** Taken from this photo before, and the photo changed since — taking again adds it all once more. */
+  earlier?: { estimate: boolean; measurements: boolean };
   onEstimate: () => void;
   onMeasurements: () => void;
   onLeave: () => void;
@@ -57,12 +59,15 @@ export function MarkupNextSheet({ open, layer, measurementsAllowed, done, onEsti
       type="button"
       onClick={onClick}
       className={cn('flex min-h-[4.5rem] w-full items-center gap-3 rounded-card border-2 px-4 py-3 text-left',
-        done[key] ? 'border-border bg-surface-sunken' : 'border-brand bg-brand-soft')}
+        done[key] ? 'border-success bg-success-soft' : 'border-brand bg-brand-soft')}
     >
       <span aria-hidden className="text-2xl">{done[key] ? '✅' : icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-[16px] font-bold text-primary">{title}</span>
         <span className="block text-[13px] leading-snug text-muted">{done[key] ? t('markup.next.done') : sub}</span>
+        {!done[key] && earlier?.[key] && (
+          <span className="mt-0.5 block text-[13px] font-semibold leading-snug text-brand">{t(`markup.next.earlier.${key}`)}</span>
+        )}
       </span>
       <span aria-hidden className="text-xl text-faint">›</span>
     </button>

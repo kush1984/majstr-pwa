@@ -19,6 +19,7 @@ import { renderComposite, type SceneLabels, type Stamp } from './markupScene.ts'
 import { PhotoToEstimateSheet } from './PhotoToEstimateSheet.tsx';
 import { PhotoToMeasurementsSheet } from './PhotoToMeasurementsSheet.tsx';
 import { MarkupNextSheet } from './MarkupNextSheet.tsx';
+import { markTaken, takenState } from './markupTaken.ts';
 import { startingRouteType } from './routePrefs.ts';
 import { photoQuantities } from './toEstimate.ts';
 import { TEMP_FREE_GETS_MEASUREMENTS_AND_ECONOMY } from '@/features/plan/tempFreeUnlocks.ts';
@@ -74,6 +75,8 @@ export default function PhotoMarkupPage() {
   // «Що далі?» after a save that has something to take on: the saved layer, and which steps are done.
   const [next, setNext] = useState<MarkupLayer | null>(null);
   const [stepsDone, setStepsDone] = useState({ estimate: false, measurements: false });
+  // Taken from this photo before, and the photo changed since: taking again adds it all once more.
+  const [stepsEarlier, setStepsEarlier] = useState({ estimate: false, measurements: false });
   const { t } = useTranslation();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -207,10 +210,16 @@ export default function PhotoMarkupPage() {
       void qc.invalidateQueries({ queryKey: PHOTOS_KEY(projectId) });
       const countable = photoQuantities(r.layer).length > 0;
       const measured = measurementsAllowed && r.layer.items.some((i) => i.kind === 'dim' && i.mm !== null);
-      if (!nothing && (countable || measured)) {
+      // A step already taken with these very counts / sizes is not asked about again: with nothing
+      // left to offer, «Готово» simply goes back to the photos.
+      const taken = takenState(photoId, r.layer);
+      const pending = (countable && !taken.estimate.done) || (measured && !taken.measurements.done);
+      if (!nothing && pending) {
         // Saved: leaving from here (a toast's «Відкрити», «Назад») asks nothing any more.
         leavingOnPurpose.current = true;
         setDirty(false);
+        setStepsDone({ estimate: taken.estimate.done, measurements: taken.measurements.done });
+        setStepsEarlier({ estimate: taken.estimate.earlier, measurements: taken.measurements.earlier });
         setNext(r.layer);
       } else {
         leave();
@@ -309,6 +318,7 @@ export default function PhotoMarkupPage() {
           layer={next}
           measurementsAllowed={measurementsAllowed}
           done={stepsDone}
+          earlier={stepsEarlier}
           onEstimate={() => setToEstimate(next)}
           onMeasurements={() => setToMeasurements(next)}
           onLeave={leave}
@@ -316,11 +326,17 @@ export default function PhotoMarkupPage() {
       )}
       {toMeasurements && (
         <PhotoToMeasurementsSheet open projectId={projectId} layer={toMeasurements} onClose={() => setToMeasurements(null)}
-          onSaved={() => setStepsDone((d) => ({ ...d, measurements: true }))} />
+          onSaved={() => {
+            markTaken(photoId, 'measurements', toMeasurements);
+            setStepsDone((d) => ({ ...d, measurements: true }));
+          }} />
       )}
       {toEstimate && (
         <PhotoToEstimateSheet open projectId={projectId} layer={toEstimate} onClose={() => setToEstimate(null)}
-          onAdded={() => setStepsDone((d) => ({ ...d, estimate: true }))} />
+          onAdded={() => {
+            markTaken(photoId, 'estimate', toEstimate);
+            setStepsDone((d) => ({ ...d, estimate: true }));
+          }} />
       )}
       {/* One question for every way out: the ✕, and Android's «Назад» / a swipe (the blocker). */}
       <ConfirmDialog
