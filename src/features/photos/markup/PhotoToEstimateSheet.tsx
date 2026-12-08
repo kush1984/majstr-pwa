@@ -40,6 +40,9 @@ import {
 
 /** Lines may be added to an estimate the client has not signed or turned down. */
 const isOpen = (e: EstimateSummary) => e.status === 'DRAFT' || e.status === 'SENT';
+/** Drafts first — a line added to a SENT one reaches the client, so it is never the default when a draft exists. */
+const draftsFirst = (a: EstimateSummary, b: EstimateSummary) =>
+  Number(a.status !== 'DRAFT') - Number(b.status !== 'DRAFT') || b.updatedAt.localeCompare(a.updatedAt);
 
 export function PhotoToEstimateSheet({ open, projectId, layer, onClose, onAdded }: {
   open: boolean;
@@ -58,11 +61,14 @@ export function PhotoToEstimateSheet({ open, projectId, layer, onClose, onAdded 
   const project = useProject(projectId);
   const limits = usePlanLimits();
   const openOnes = useMemo(
-    () => (estimates.data ?? []).filter(isOpen).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    () => (estimates.data ?? []).filter(isOpen).sort(draftsFirst),
     [estimates.data],
   );
   const [chosen, setChosen] = useState<string | null>(null);
   const estimateId = chosen && openOnes.some((e) => e.id === chosen) ? chosen : openOnes[0]?.id ?? null;
+  const target = openOnes.find((e) => e.id === estimateId);
+  const label = (e: EstimateSummary) => `${e.name || t('markup.toEstimate.unnamed')} · ${t(`status.estimate.${e.status}`)}`;
+  const allSigned = (estimates.data ?? []).some((e) => e.status === 'SIGNED');
   const quantities = useMemo(() => photoQuantities(layer), [layer]);
 
   // The same caps the object screen applies before «Новий кошторис».
@@ -94,17 +100,24 @@ export function PhotoToEstimateSheet({ open, projectId, layer, onClose, onAdded 
                 className="min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-[15px]"
               >
                 {openOnes.map((e) => (
-                  <option key={e.id} value={e.id}>{e.name || t('markup.toEstimate.unnamed')}</option>
+                  <option key={e.id} value={e.id}>{label(e)}</option>
                 ))}
               </select>
             </label>
           )}
           {openOnes.length === 1 && estimateId && (
             <p className="mb-3 text-[13px] text-muted">
-              {t('markup.toEstimate.into', { name: openOnes[0].name || t('markup.toEstimate.unnamed') })}
+              {t('markup.toEstimate.into', { name: label(openOnes[0]) })}
             </p>
           )}
-          {!estimateId && <p className="mb-3 text-[13px] text-muted">{t('markup.toEstimate.willCreate')}</p>}
+          {target?.status === 'SENT' && (
+            <p className="mb-3 text-[13px] font-semibold text-brand">{t('markup.toEstimate.sentWarning')}</p>
+          )}
+          {!estimateId && (
+            <p className="mb-3 text-[13px] text-muted">
+              {allSigned ? t('markup.toEstimate.willCreateExtra') : t('markup.toEstimate.willCreate')}
+            </p>
+          )}
           <Lines
             key={estimateId ?? 'new'}
             projectId={projectId}

@@ -428,8 +428,8 @@ export function PhotoMarkupEditor({
         <div className="flex items-center gap-2 px-2 pb-1 pt-[max(0.5rem,env(safe-area-inset-top))]">
           <button type="button" onClick={() => onClose(dirty)} aria-label={t('markup.close')}
             className="flex h-12 w-12 items-center justify-center rounded-xl text-2xl text-white/90">✕</button>
-          <span className="text-base font-bold">{t('markup.title')}</span>
-          <span className="rounded-full border border-white/30 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white/70">
+          <span className="hidden text-base font-bold min-[400px]:inline">{t('markup.title')}</span>
+          <span className="hidden rounded-full border border-white/30 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white/70 min-[400px]:inline">
             {t('markup.beta')}
           </span>
           <span className="flex-1" />
@@ -437,7 +437,7 @@ export function PhotoMarkupEditor({
             aria-label={t('markup.undo')}
             className="flex h-12 min-w-12 items-center justify-center gap-1 rounded-xl px-3 text-base font-semibold text-white/90 disabled:opacity-35">
             <span aria-hidden className="text-xl">↶</span>
-            <span className="hidden min-[400px]:inline">{t('markup.undo')}</span>
+            <span>{t('markup.undo')}</span>
           </button>
           <button type="button" disabled={saving || readOnly} onClick={() => onSave({ layer: state.layer, hiddenWorks: state.hiddenWorks })}
             className="h-12 rounded-xl bg-brand px-4 text-base font-bold text-white disabled:opacity-60">
@@ -472,6 +472,21 @@ export function PhotoMarkupEditor({
           )}
         </div>
 
+        {/* A picked element with no panel of its own (a point): say so, and offer delete / let go —
+            the next tap elsewhere would otherwise draw, not deselect. */}
+        {selected && !state.panel && !readOnly && (
+          <div className="flex items-center gap-2 px-2 py-2">
+            <span className="min-w-0 flex-1 truncate text-[13px] text-white/80">{t('markup.selectedHint')}</span>
+            <button type="button" onClick={() => dispatch({ type: 'deleteSelected' })}
+              className="flex h-11 items-center gap-1 rounded-xl bg-white/10 px-3 text-sm font-semibold text-[#fca5a5]">
+              🗑 {t('markup.deleteThis')}
+            </button>
+            <button type="button" onClick={() => dispatch({ type: 'setTool', tool: state.tool })}
+              className="h-11 rounded-xl bg-white/10 px-3 text-sm font-semibold text-white">
+              {t('markup.deselect')}
+            </button>
+          </div>
+        )}
         {/* The point tool's type row: the chosen type sticks; the count is live. */}
         {state.tool === 'point' && !state.panel && !readOnly && (
           <div className="flex gap-2 overflow-x-auto px-2 py-2 scrollbar-none">
@@ -567,10 +582,18 @@ function MarkupPanel({
   const panel = state.panel;
   const unit = state.layer.unit;
   const size = state.layer.size ?? 'm';
+  // An element's own panel carries its delete — «Ще» was the only door, and nobody found it.
+  const canDelete = Boolean(selected) && panel !== null && 'id' in panel && panel.id === selected?.id;
   const shell = (title: string, body: React.ReactNode) => (
     <div className="max-h-[62vh] overflow-y-auto rounded-t-2xl bg-[#151b23] px-3 pb-3 pt-2 shadow-[0_-8px_24px_rgba(0,0,0,0.4)]">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-sm font-bold text-white/90">{title}</span>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="min-w-0 flex-1 text-sm font-bold text-white/90">{title}</span>
+        {canDelete && (
+          <button type="button" onClick={() => dispatch({ type: 'deleteSelected' })}
+            className="flex h-11 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-[#fca5a5]">
+            🗑 {t('markup.deleteThis')}
+          </button>
+        )}
         <button type="button" onClick={() => dispatch({ type: 'panel', panel: null })} aria-label={t('markup.close')}
           className="flex h-11 w-11 items-center justify-center text-xl text-white/70">✕</button>
       </div>

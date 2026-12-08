@@ -80,7 +80,7 @@ beforeEach(() => {
 });
 
 describe('«В кошторис з фото»', () => {
-  it('pre-fills what fits, leaves the rest to him, and adds the ticked lines to the newest open estimate', async () => {
+  it('pre-fills what fits, leaves the rest to him, and adds the ticked lines to the open estimate he picked', async () => {
     const onClose = renderSheet();
     expect(await screen.findByText('Прокладання кабелю 3×2,5')).toBeTruthy();
     expect(screen.getByText('Встановлення розетки')).toBeTruthy();
@@ -88,9 +88,15 @@ describe('«В кошторис з фото»', () => {
     // Heating has no position in his catalog: unticked, «Обрати позицію».
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Опалення' }).checked).toBe(false);
     expect(screen.getByText('Обрати позицію з каталогу')).toBeTruthy();
-    // A signed estimate is not offered; the newest open one is chosen.
-    expect(screen.getByRole<HTMLSelectElement>('combobox').value).toBe('new');
-    expect(screen.queryByRole('option', { name: 'Підписаний' })).toBeNull();
+    // A signed estimate is not offered; a DRAFT comes first even when a sent one is newer, and each
+    // says its status — a line in a sent one reaches the client.
+    expect(screen.getByRole<HTMLSelectElement>('combobox').value).toBe('old');
+    expect(screen.queryByRole('option', { name: /Підписаний/ })).toBeNull();
+    expect(screen.getByRole('option', { name: 'Стара · Чернетка' })).toBeTruthy();
+    expect(screen.queryByText(/нові рядки він теж побачить/)).toBeNull();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'new' } });
+    expect(screen.getByRole('option', { name: 'Електрика · Очікує підпису' })).toBeTruthy();
+    expect(screen.getByText(/нові рядки він теж побачить/)).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Кількість: Розетка'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Додати 2 рядки' }));

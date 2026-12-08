@@ -22,6 +22,7 @@ import { AuthPhoto, PhotoLightbox } from './PhotoView.tsx';
 import { PhotosLinkSheet } from './PhotosLinkSheet.tsx';
 import { useMe } from '@/features/auth/useMe.ts';
 import { dropQueuedPhoto, type QueuedPhoto, useQueuedPhotos } from './offlinePhotos.ts';
+import { takenSteps } from './markup/markupTaken.ts';
 import type { ProjectPhotoResponse } from '@/api/types.ts';
 
 const MAX_BYTES = 10 * 1024 * 1024; // pre-check on the original; downscale shrinks it further
@@ -523,6 +524,7 @@ function PhotoTile({
             {photo.hiddenWorks ? `🔒 ${t('markup.hiddenBadge')}` : `📐 ${t('markup.hasMarkup')}`}
           </span>
         )}
+        {photo.markupUrl && <TakenBadge photoId={photo.id} />}
       </div>
       <div className="p-2">
         {isReceipt && (
@@ -691,5 +693,17 @@ function MovePhotoSheet({ photo, folders, busy, onMove, onClose }: {
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** What this photo already gave on this phone — «✅ У кошторисі» / «✅ В обмірах» (markupTaken). */
+function TakenBadge({ photoId }: { photoId: string }) {
+  const { t } = useTranslation();
+  const steps = takenSteps(photoId);
+  if (!steps.length) return null;
+  return (
+    <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-full bg-success px-2 py-0.5 text-[11px] font-semibold text-white">
+      ✅ {steps.length === 2 ? t('markup.takenBoth') : t(`markup.taken.${steps[0]}`)}
+    </span>
   );
 }

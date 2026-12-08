@@ -47,6 +47,12 @@ export function markTaken(photoId: string, step: TakenStep, layer: MarkupLayer):
   }
 }
 
+/** Which steps this photo ever gave, whatever it holds now — the photo tile's «✅» badge. */
+export function takenSteps(photoId: string): TakenStep[] {
+  const t = readAll()[photoId] ?? {};
+  return (['estimate', 'measurements'] as const).filter((s) => t[s] !== undefined);
+}
+
 /**
  * Per step: `done` — this very content was already taken; `earlier` — something was taken from this
  * photo before, but the photo has changed since (taking again adds it all once more).

@@ -3008,6 +3008,9 @@
     "beta": "Beta",
     "close": "Close",
     "undo": "Undo",
+    "deleteThis": "Delete",
+    "deselect": "Done",
+    "selectedHint": "Selected — drag to move",
     "done": "Done",
     "saving": "Saving…",
     "tools": {
@@ -3082,6 +3085,8 @@
       "title": "Photo to estimate",
       "nothing": "Nothing to count on this photo yet: place points (sockets, outlets) or draw routes.",
       "into": "Into «{{name}}». Positions come from your catalog, at your prices.",
+      "willCreateExtra": "Every estimate of the object is signed — a new one is created for the extra works, the client signs it separately.",
+      "sentWarning": "The client already has this estimate — he will see the new lines too.",
       "willCreate": "The project has no open estimate yet — we will create one and add to it.",
       "estimate": "Estimate",
       "unnamed": "Untitled estimate",
@@ -3220,6 +3225,8 @@
     "addAction": "Add sizes",
     "open": "Markup",
     "hasMarkup": "Has markup",
+    "taken": { "estimate": "In the estimate", "measurements": "In measurements" },
+    "takenBoth": "Estimate · measurements",
     "hiddenBadge": "Hidden works"
   }
 }

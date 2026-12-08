@@ -44,6 +44,27 @@ describe('tapping a number edits it; elsewhere the tool places', () => {
     const s = run(fresh(), tap(100, 100), tap(900, 100, 'd1'), { type: 'setDim', id: 'd1', mm: 1000 }, tap(902, 100));
     expect(s.pending).toEqual({ x: 902, y: 100 });
   });
+
+  it('a tap anywhere ALONG a wrong line picks it — then it can be deleted, not drawn over', () => {
+    let s = run(fresh(), tap(100, 100), tap(900, 100, 'd1'), { type: 'setDim', id: 'd1', mm: 1000 }, tap(250, 112));
+    expect(s.pending).toBeNull();
+    expect(s.selectedId).toBe('d1');
+    s = run(s, { type: 'deleteSelected' });
+    expect(s.layer.items).toHaveLength(0);
+    expect(canUndo(s)).toBe(true);
+  });
+
+  it('a tap along a route picks the route', () => {
+    const s = run(
+      { ...fresh(), tool: 'route' },
+      tap(100, 100), tap(900, 100), tap(900, 700), tap(900, 700, 'r1'),
+      { type: 'setTool', tool: 'dim' },
+      tap(905, 300),
+    );
+    expect(s.layer.items[0]).toMatchObject({ id: 'r1', kind: 'route' });
+    expect(s.selectedId).toBe('r1');
+    expect(s.pending).toBeNull();
+  });
 });
 
 describe('opening, point, label', () => {

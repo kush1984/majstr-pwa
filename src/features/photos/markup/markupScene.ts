@@ -372,6 +372,21 @@ export type Hit = { id: string; part: 'a' | 'b' | 'p' | 'body' | number };
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /**
+ * A tap ON a segment, away from its two ends: the ends stay free for a new size that starts where
+ * this one stops (a wall measured piece by piece), the rest of the line picks the line (owner,
+ * 2026-12-08: «протягнув неправильно лінію і змінити не можу»).
+ */
+function onSegmentInterior(p: Pt, a: Pt, b: Pt, tolerance: number): boolean {
+  const len = dist(a, b);
+  if (len === 0) return false;
+  const t = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (len * len);
+  if (t <= 0 || t >= 1) return false;
+  const along = t * len;
+  if (along < tolerance || len - along < tolerance) return false;
+  return dist(p, { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) }) <= tolerance;
+}
+
+/**
  * Ends of the SELECTED element win (they are what the master drags), then the topmost element whose
  * NUMBER (or mark) is under the finger. Only the number, not the whole line: a new dimension is often
  * started right at the end of the last one («ланцюжок»), and a tap there must place, not select.
@@ -396,7 +411,10 @@ export function hitTest(layer: MarkupLayer, p: Pt, tolerance: number, selectedId
       if (dist(p, it.p) <= tolerance * (it.kind === 'label' ? 2 : 1)) return { id: it.id, part: 'body' };
     } else if (it.kind === 'route') {
       if (dist(p, pathMiddle(it.pts).p) <= tolerance * 1.6) return { id: it.id, part: 'body' };
-    } else if (dist(p, mid(it.a, it.b)) <= tolerance * 1.6) {
+      for (let k = 1; k < it.pts.length; k++) {
+        if (onSegmentInterior(p, it.pts[k - 1], it.pts[k], tolerance)) return { id: it.id, part: 'body' };
+      }
+    } else if (dist(p, mid(it.a, it.b)) <= tolerance * 1.6 || onSegmentInterior(p, it.a, it.b, tolerance)) {
       return { id: it.id, part: 'body' };
     }
   }
