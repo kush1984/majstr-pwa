@@ -13,7 +13,9 @@ export const isoDay = (d: Date): string =>
 
 export function actCreateBlock(acts: WorkActResponse[]): ActBlock {
   if (acts.some((a) => a.status === 'DRAFT' || a.status === 'SENT')) return 'open';
-  if (acts.some((a) => a.kind === 'FINAL')) return 'final';
+  // Only a SIGNED FINAL act closes the object (WorkActCreator, 2026-12-09): a rejected one used to
+  // block every new act forever, and a DRAFT/SENT one is already the open act above.
+  if (acts.some((a) => a.kind === 'FINAL' && a.status === 'SIGNED')) return 'final';
   return null;
 }
 

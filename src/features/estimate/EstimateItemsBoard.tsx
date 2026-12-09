@@ -558,7 +558,9 @@ function ItemRow({
   // colour alone — that keeps it distinct from the transient (chip-less) last-touched highlight,
   // which also uses success, and keeps it accessible. A DRAFT act contributes nothing (the backend
   // only counts SIGNED into closedByActs), so this never shows work the client hasn't accepted.
-  const closed = item.closedByActs ?? 0;
+  // Plus the master's own «Закрити позиції» marks (V236), said so on the chip («вручну»).
+  const manual = item.closedManually ?? 0;
+  const closed = (item.closedByActs ?? 0) + manual;
   const fullyClosed = closed > 0 && closed >= item.quantity;
   const unquantified = isUnquantified(item, signed);
   const partlyClosed = closed > 0 && !fullyClosed;
@@ -685,12 +687,13 @@ function ItemRow({
               </span>
               {fullyClosed && (
                 <span className="ml-auto flex-shrink-0 whitespace-nowrap rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-semibold text-success">
-                  {t('acts.closedFull')}
+                  {t('acts.closedFull')}{manual > 0 && ` · ${t('acts.closedManualSuffix')}`}
                 </span>
               )}
               {partlyClosed && (
                 <span className="ml-auto flex-shrink-0 whitespace-nowrap rounded-full bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
                   {formatNumber(closed, 3)} / {formatNumber(item.quantity, 3)}
+                  {manual > 0 && ` · ${t('acts.closedManualSuffix')}`}
                 </span>
               )}
             </span>

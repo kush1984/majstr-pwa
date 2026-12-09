@@ -114,6 +114,7 @@ export const routes = {
   // going back used to leave a real act behind). The defaults it opens with ride the query string,
   // since there is no server row yet to read them from.
   newAct: (projectId: string) => `/acts/new?project=${projectId}`,
+  manualClose: (estimateId: string) => `/estimates/${estimateId}/close`,
   // Import a ready estimate onto an existing object (Excel/photo → LLM).
   importEstimate: (projectId: string) => `/estimates/import?projectId=${projectId}`,
 } as const;

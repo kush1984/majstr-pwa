@@ -642,6 +642,9 @@ export interface EstimateItemResponse {
    * total).
    */
   closedByActs: number | null;
+  /** How much of this line the master marked done himself — «Закрити позиції» (V236). Owner-only;
+   *  absent/null when there is no mark or the estimate isn't SIGNED. */
+  closedManually?: number | null;
   /** What this line cost in the estimate it was duplicated FROM — the crew's own price, or on a
    *  PERCENT line the crew's own percent. Absent on an ordinary estimate and on a line added to a
    *  copy afterwards. <b>Owner-only</b>: it travels so the editor can recompute «Бригаді / Твоя
@@ -984,6 +987,8 @@ export interface ExpenseResponse {
   note: string | null;
   spentAt: string; // ISO date (YYYY-MM-DD)
   createdAt: string;
+  /** «Клієнт поверне» (V237): material bought for the client outside the estimate — his debt. */
+  clientRepays?: boolean;
 }
 
 export interface ExpenseRequest {
@@ -991,6 +996,8 @@ export interface ExpenseRequest {
   category: ExpenseCategory;
   note?: string | null;
   spentAt?: string | null;
+  /** «Клієнт поверне» (V237) — MATERIALS only; absent = false on create, keep on update. */
+  clientRepays?: boolean | null;
 }
 
 /** REGULAR — the master authored it; ADDENDUM — the auto-created «Додаткові роботи до акта № N»
@@ -1098,6 +1105,9 @@ export interface ObjectEconomyActsResponse {
   contracted: number;
   acceptedByActs: number;
   received: number;
+  /** The value of what the master marked done himself, without an act («Закрити позиції», V236).
+   *  Owner-only; «Виконано» = `acceptedByActs + acceptedManually`. */
+  acceptedManually?: number | null;
 }
 
 /** The materials axis (V129) — FREE-visible, computed unconditionally like `acts`.
@@ -1999,6 +2009,36 @@ export interface WorkActResponse {
   /** Set only by an offline signature whose client copy was held back: our letter needs a verified
    *  email. The signature itself landed. */
   clientCopyWithheld?: boolean;
+  /** Set once a SIGNED FINAL act was made interim («Зробити проміжним», V236); the signed document
+   *  itself is unchanged. */
+  finalRevertedAt?: string | null;
+}
+
+/** «Закрити позиції» (V236): one SIGNED estimate's quantity-bearing lines. */
+export interface EstimateManualCloseLine {
+  estimateItemId: string;
+  type: ItemType;
+  name: string;
+  category: string | null;
+  unit: Unit;
+  unitPrice: number;
+  quantity: number;
+  closedByActs: number | null;
+  closedManually: number | null;
+}
+
+export interface EstimateManualCloseResponse {
+  projectId: string;
+  estimateName: string | null;
+  lines: EstimateManualCloseLine[];
+  /** Nothing is open on the whole object any more — offer «Усе закрито — завершити обʼєкт?». */
+  objectAllClosed: boolean;
+  objectCompleted: boolean;
+}
+
+/** `quantity` is the WHOLE manual mark for the line; 0 removes it. */
+export interface EstimateManualCloseRequest {
+  lines: { estimateItemId: string; quantity: number }[];
 }
 
 export interface WorkActCreateRequest {

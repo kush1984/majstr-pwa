@@ -141,7 +141,8 @@ export function useAddObjectExpense(objectId: string) {
               id, kind: 'OBJECT_EXPENSE', direction: 'EXPENSE', amount: req.amount,
               category: req.category === 'LABOR' ? 'CREW' : req.category,
               note: req.note ?? null, happenedOn: req.spentAt || today(), projectId: objectId,
-              materialRefund: false, clientMaterial: false, noteLocked: false, readOnly: false,
+              // «Клієнт поверне» (V237): the client's material, in no total — as the server answers.
+              materialRefund: false, clientMaterial: req.clientRepays === true, noteLocked: false, readOnly: false,
               hasPhoto: false,
             },
           });

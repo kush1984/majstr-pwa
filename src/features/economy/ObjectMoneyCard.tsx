@@ -225,6 +225,9 @@ function AddMoneySheet({ open, objectId, firstIncome, onClose, onReceipt }: {
   const [note, setNote] = useState('');
   const [purpose, setPurpose] = useState<Purpose>('WORK');
   const [category, setCategory] = useState<ExpenseCategory>('LABOR');
+  // «Клієнт поверне» (V237): material bought for the client OUTSIDE the estimate — his debt, not the
+  // master's spending. Off by default: material in the estimate is billed by the contract already.
+  const [clientRepays, setClientRepays] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -236,6 +239,7 @@ function AddMoneySheet({ open, objectId, firstIncome, onClose, onReceipt }: {
     setNote('');
     setPurpose(firstIncome ? 'ADVANCE' : 'WORK');
     setCategory('LABOR');
+    setClientRepays(false);
     setError(null);
     setBusy(false);
   }, [open, firstIncome]);
@@ -260,6 +264,7 @@ function AddMoneySheet({ open, objectId, firstIncome, onClose, onReceipt }: {
       } else {
         await addExpense.mutateAsync({
           amount: value, category, note: note.trim() || null, spentAt: day || null,
+          clientRepays: category === 'MATERIALS' && clientRepays,
         });
       }
       onClose();
@@ -300,6 +305,21 @@ function AddMoneySheet({ open, objectId, firstIncome, onClose, onReceipt }: {
             </div>
             {step === 'in' && purpose === 'MATERIAL' && (
               <p className="mt-1.5 text-xs text-muted">{t('money.purposeMaterialHint')}</p>
+            )}
+            {/* A master expected «Матеріали» to become the client's debt (prod, 2026-12-09). Material in
+                the estimate IS billed by the contract; material outside it the client repays goes in as
+                a receipt «клієнт поверне» — say so where he chooses. */}
+            {step === 'out' && category === 'MATERIALS' && (
+              <div className="mt-2">
+                <p className="mb-1.5 text-sm font-medium text-secondary">{t('money.whoPays')}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Chip on={!clientRepays} onClick={() => setClientRepays(false)}>{t('money.payMine')}</Chip>
+                  <Chip on={clientRepays} onClick={() => setClientRepays(true)}>{t('money.payClient')}</Chip>
+                </div>
+                <p className="mt-1.5 text-xs text-muted">
+                  {t(clientRepays ? 'money.payClientHint' : 'money.payMineHint')}
+                </p>
+              </div>
             )}
           </div>
 

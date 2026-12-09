@@ -33,6 +33,7 @@ export function EstimateNextStep({
   signedAt,
   onShare,
   onCreateAct,
+  onClosePositions,
   onMaterials,
   showMaterials,
   onPdf,
@@ -46,6 +47,9 @@ export function EstimateNextStep({
   /** Absent on an ADDENDUM («Матеріали за чеками / Додатково до акта № N»): its lines were already
    *  accepted by the act that made it, and the server refuses to close them with another one. */
   onCreateAct?: () => void;
+  /** «Закрити позиції» (V236) — work done without an act; offered beside «Створити акт» on a signed,
+   *  counted estimate, absent otherwise (owner, 2026-12-09: «щоб майстер все мав під руками»). */
+  onClosePositions?: () => void;
   onMaterials: () => void;
   /** False only when the server says nothing can be calculated for this estimate's trades (V129). */
   showMaterials: boolean;
@@ -94,7 +98,20 @@ export function EstimateNextStep({
           {t('estimate.nextStep.zeroLines', { count: zeroCount })}
         </p>
       )}
-      {primary && (
+      {/* A signed estimate offers its two ways to close work side by side, one size (owner, 2026-12-09:
+          «цим будуть більше користуватись ніж актами») — both filled, equal (owner: «зроби ті кнопки одинаковими»). */}
+      {signed && onClosePositions ? (
+        <div className="mt-3.5 flex gap-2">
+          <Button fullWidth className="min-h-[48px] text-[15px] font-semibold" onClick={onClosePositions}>
+            {t('estimate.nextStep.closePositions')}
+          </Button>
+          {primary && (
+            <Button fullWidth className="min-h-[48px] text-[15px] font-semibold" onClick={primary.onClick}>
+              {primary.label}
+            </Button>
+          )}
+        </div>
+      ) : primary && (
         <Button fullWidth className="mt-3.5 min-h-[48px] text-[15px] font-semibold" onClick={primary.onClick}>
           {primary.label}
         </Button>
@@ -103,6 +120,7 @@ export function EstimateNextStep({
           target is the whole line rather than the words. */}
       <div className="mt-1.5 flex flex-col">
         {sent && <SignaturePushOffer />}
+
         {/* Absent, not disabled: on a trade V127 has no norms for there is nothing to explain. */}
         {showMaterials && (
           <SecondaryAction icon="🧮" label={t('estimate.nextStep.materials')} onClick={onMaterials} />

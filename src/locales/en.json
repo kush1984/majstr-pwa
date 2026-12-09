@@ -487,7 +487,7 @@
     },
     "objectActionConfirm": {
       "complete": "Complete this object? Work is closed; you can undo this later.",
-      "reopen": "Move this object back to active work?",
+      "reopen": "Move this object back to active work? If a final act closed it, that act becomes interim — the document the client signed does not change, and you can add a new estimate and make further acts.",
       "cancel": "Cancel this object? You can undo this later.",
       "restore": "Restore this object?"
     },
@@ -640,10 +640,11 @@
       "signedTitle": "Signed {{date}}",
       "signedTitleNoDate": "Estimate signed",
       "addendumHint": "These lines were already accepted by the act this estimate came from — no separate act is needed.",
-      "signedHint": "Once the work is done, close it with a work act.",
+      "signedHint": "Once the work is done, close the positions or make a work act for the client to sign.",
       "send": "📤 Send to client",
       "showLink": "🔗 Show the link",
-      "createAct": "✅ Create a work act",
+      "closePositions": "Close positions",
+      "createAct": "Create a work act",
       "materials": "Materials to buy",
       "pdf": "Save PDF",
       "pdfLoading": "Making the PDF…",
@@ -822,6 +823,9 @@
     "noteHidden": "The client does not see this comment"
   },
   "economy": {
+    "acceptedDone": "Done",
+    "closedManually": "of which closed by hand, without an act — {{amount}}",
+    "closePositions": "Close positions",
     "addendumBadge": "from an act",
     "title": "Object economy",
     "teaser": "Object summary — in PRO",
@@ -977,7 +981,30 @@
     "addedToOtherMany": "Added to «Other»: {{count}} photos",
     "addPhotoFab": "New photo"
   },
+  "manualClose": {
+    "title": "Close positions",
+    "hint": "Mark what is already done if you don't close work with acts. A tick closes the whole position; type a figure to close part. Only you see this: the client doesn't, and acts will no longer offer these positions.",
+    "estimate": "Estimate",
+    "lineProgress": "Estimate {{estimate}} {{unit}} · by acts {{acts}} · left {{open}} {{unit}}",
+    "lineEstimate": "Estimate {{estimate}} {{unit}}",
+    "closedByActs": "✓ closed by acts",
+    "badQty": "At most {{open}} {{unit}}",
+    "empty": "This estimate has no positions to close.",
+    "saved": "Saved",
+    "completeTitle": "All closed — complete the object?",
+    "completeText": "No positions are open on any of the object's estimates. Move the object to «Completed»? You can put it back «In progress» any time.",
+    "completeConfirm": "Yes, complete",
+    "completed": "Object completed"
+  },
   "acts": {
+    "closedManualSuffix": "by hand",
+    "finalOpenHint": "A final act closes the object, so it is available once everything is closed. Still open: {{amount}}.",
+    "finalOpenWarn": "This act is final, but {{amount}} of work is still open after it. Close it in this act or pick «Interim» — otherwise it cannot be sent.",
+    "makeInterim": "Make interim",
+    "makeInterimTitle": "Make this act interim?",
+    "makeInterimText": "The signed document stays exactly as the client signed it — nothing to re-sign. The object goes back to «In progress» and you can make further acts.",
+    "makeInterimConfirm": "Yes, make interim",
+    "madeInterim": "The act is interim now — the object is back in progress",
     "shareText": "Work acceptance act to confirm:",
     "emptyTitle": "No acts yet",
     "emptyHint": "Add at least one position to the act before signing.",
@@ -1399,7 +1426,12 @@
     "categoryOTHER": "Other",
     "notePlaceholderIn": "Optional",
     "notePlaceholderOut": "E.g. Sasha, delivery",
-    "materialToActs": "into acts {{amount}}"
+    "whoPays": "Who pays",
+    "payMine": "Material in the estimate",
+    "payClient": "Client repays",
+    "payMineHint": "The client pays for it under the contract, and his «for material» money covers this expense.",
+    "payClientHint": "Bought outside the estimate — the amount becomes the client's material debt and does not reduce your money.",
+    "materialToActs": "towards the contract {{amount}}"
   },
   "cashCategory": {
     "MATERIALS": "Materials",

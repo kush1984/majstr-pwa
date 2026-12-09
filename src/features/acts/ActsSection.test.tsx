@@ -104,6 +104,15 @@ describe('ActsSection', () => {
     expect(screen.getByTestId('loc').textContent).toBe('/');
   });
 
+  it('a FINAL act the client REJECTED no longer blocks the next act (iteration-final-act)', async () => {
+    vi.mocked(actsApi.list).mockResolvedValue([act({ kind: 'FINAL', status: 'REJECTED' })]);
+
+    renderSection();
+
+    fireEvent.click(await screen.findByRole('button', { name: '+ Новий акт' }));
+    await waitFor(() => expect(screen.getByTestId('loc').textContent).toMatch(/^\/acts\/new\?project=p1/));
+  });
+
   it('a SENT act offers recall and «client declined» — the exits REJECTED was built for', async () => {
     vi.mocked(actsApi.list).mockResolvedValue([act({ status: 'SENT' })]);
     vi.mocked(actsApi.changeStatus).mockResolvedValue(act({ status: 'REJECTED' }));

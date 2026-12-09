@@ -87,6 +87,20 @@ describe('EstimateNextStep', () => {
     expect(onCreateAct).toHaveBeenCalled();
   });
 
+  it('SIGNED offers «Закрити позиції» beside «Створити акт», the same size (V236)', () => {
+    const onClosePositions = vi.fn();
+    render(
+      <EstimateNextStep status="SIGNED" signedAt="2026-09-03T10:15:00Z" onShare={onShare}
+        onCreateAct={onCreateAct} onClosePositions={onClosePositions} onMaterials={onMaterials}
+        showMaterials onPdf={onPdf} />,
+    );
+    const close = screen.getByRole('button', { name: /Закрити позиції/ });
+    const act = screen.getByRole('button', { name: /Створити акт/ });
+    expect(close.parentElement).toBe(act.parentElement);
+    fireEvent.click(close);
+    expect(onClosePositions).toHaveBeenCalled();
+  });
+
   /**
    * «Матеріали за чеками до акта № 7» is signed too, but its lines were accepted by the act that made
    * it and the server refuses to close them again — «Створити акт» there led to a dead end.

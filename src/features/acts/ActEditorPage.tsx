@@ -32,7 +32,7 @@ import { routes } from '@/lib/config.ts';
 import { newUuid } from '@/lib/uuid.ts';
 import {
   useAct, useActProgress, useCreateAct, useUpdateActHeader, useReplaceActItems, useSignActOffline,
-  useDeleteAct, useActsInvalidator,
+  useDeleteAct, useActsInvalidator, useMakeActInterim,
 } from './useActs.ts';
 import { isoDay } from './useNewAct.ts';
 import { useEconomy } from '@/features/economy/useEconomy.ts';
@@ -165,6 +165,7 @@ export function ActEditorPage() {
   const replaceItems = useReplaceActItems(id, projectId);
   const signOffline = useSignActOffline(id, projectId);
   const deleteAct = useDeleteAct(projectId);
+  const makeInterim = useMakeActInterim(projectId);
   // The new act's id exists only after create() answers, so its refresh can't ride an id-bound hook.
   const invalidateAct = useActsInvalidator(projectId);
   // Stable across re-renders: a double tap on «Зберегти» must replay the SAME create, not mint a
@@ -210,6 +211,7 @@ export function ActEditorPage() {
   const [signing, setSigning] = useState(false);
   const [signerName, setSignerName] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmInterim, setConfirmInterim] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   // The act the share sheet addresses — a new act's id exists only once «Зберегти і надіслати» made it.
   const [shareId, setShareId] = useState<string | null>(null);
@@ -426,6 +428,22 @@ export function ActEditorPage() {
     for (const a of additional) parts.push(num(a.quantity) * money(a.unitPrice));
     return sumMoney(parts);
   }, [qty, additional, actLines, showMaterials]);
+  // What would still be open on the WHOLE object after this act (iteration-final-act, owner
+  // 2026-12-09): every counted signed estimate's position, less acts and manual marks (the progress
+  // feed's `remaining`), less what this act closes. A FINAL act closes the object, so it is offered
+  // only when this comes to zero — the server refuses it at publish and at the paper signature too.
+  // From the unscoped feed on purpose: an act opened from one estimate still closes the object.
+  const openAfterAct = useMemo(() => {
+    const parts: number[] = [];
+    for (const line of progress.data?.lines ?? []) {
+      const own = showMaterials || line.type !== 'MATERIAL' ? num(qty[line.estimateItemId] ?? '') : 0;
+      const left = line.remaining - own;
+      if (left > 0) parts.push(left * line.unitPrice);
+    }
+    return sumMoney(parts);
+  }, [progress.data, qty, showMaterials]);
+  const finalBlocked = !locked && openAfterAct > 0;
+
   // «Знижка/надбавка за кошторисом» (B-55): the estimate's own «% від кошторису», prorated by what
   // this act closes. The SERVER authors it on every save — the editor cannot recompute it (the
   // progress endpoint deliberately drops «%» lines, they have no quantity to close), so it shows
@@ -470,7 +488,8 @@ export function ActEditorPage() {
     // used to subtract `materials.refundApplied` here as well, which took the client's material
     // money off TWICE: 10 000 ₴ завдаток + 5 000 ₴ «на матеріал» offered «Зарахувати 5 000» while
     // the economy tab said «Невідпрацьований аванс 10 000» (lesson-3 rehearsal, 2026-12-07).
-    return Math.max(0, a.received - a.acceptedByActs);
+    // Work closed by hand («Закрити позиції», V236) already used up that much of the advance.
+    return Math.max(0, a.received - a.acceptedByActs - (a.acceptedManually ?? 0));
   }, [economy.data]);
   // Never more than this act is worth — `payable` floors at 0 anyway, and offering to credit more
   // than the act bills would read as «the rest carries over», which nothing implements.
@@ -969,6 +988,10 @@ export function ActEditorPage() {
                   {act.data && (
                     <ActionMenuItem icon="📄" label={t('acts.pdf')} onClick={() => { close(); handOver('pdf'); }} />
                   )}
+                  {signed && act.data?.kind === 'FINAL' && (
+                    <ActionMenuItem icon="↩️" label={t('acts.makeInterim')}
+                      onClick={() => { close(); setConfirmInterim(true); }} />
+                  )}
                   {!objectReadOnly && (act.data?.status === 'DRAFT' || act.data?.status === 'REJECTED') && (
                     <ActionMenuItem icon="🗑" label={t('common.delete')} danger
                       onClick={() => { close(); setConfirmDelete(true); }} />
@@ -988,13 +1011,20 @@ export function ActEditorPage() {
         <div className="space-y-3">
         <div className="flex gap-1 rounded-xl bg-surface-sunken p-1">
           {(['INTERIM', 'FINAL'] as WorkActKind[]).map((k) => (
-            <button key={k} type="button" disabled={locked} onClick={() => setKind(k)}
-              className={'flex-1 rounded-lg py-2 text-sm font-semibold transition-colors '
+            <button key={k} type="button"
+              disabled={locked || (k === 'FINAL' && finalBlocked && kind !== 'FINAL')}
+              onClick={() => setKind(k)}
+              className={'flex-1 rounded-lg py-2 text-sm font-semibold transition-colors disabled:opacity-50 '
                 + (kind === k ? 'bg-white text-brand shadow-sm' : 'text-muted')}>
               {t('acts.kind.' + k)}
             </button>
           ))}
         </div>
+        {finalBlocked && (
+          <p className={'text-xs ' + (kind === 'FINAL' ? 'font-medium text-danger' : 'text-muted')}>
+            {t(kind === 'FINAL' ? 'acts.finalOpenWarn' : 'acts.finalOpenHint', { amount: formatMoney(openAfterAct) })}
+          </p>
+        )}
         <Field label={t('acts.titleLabel')}>
           <Input value={effectiveTitle} disabled={locked}
             onChange={(e) => { setTitle(e.target.value); setTitleEdited(true); }} />
@@ -1366,6 +1396,14 @@ export function ActEditorPage() {
           onError: (err) => toast.error(toAppError(err).message),
         })}
         onClose={() => setConfirmDelete(false)} />
+
+      <ConfirmDialog open={confirmInterim} title={t('acts.makeInterimTitle')} message={t('acts.makeInterimText')}
+        confirmLabel={t('acts.makeInterimConfirm')} loading={makeInterim.isPending}
+        onConfirm={() => makeInterim.mutate(id, {
+          onSuccess: () => { setConfirmInterim(false); toast.success(t('acts.madeInterim')); },
+          onError: (err) => toast.error(toAppError(err).message),
+        })}
+        onClose={() => setConfirmInterim(false)} />
 
       {(shareId ?? (isNew ? null : id)) && (
         <ActShareSheet actId={shareId ?? id} open={shareOpen} onClose={() => setShareOpen(false)} />

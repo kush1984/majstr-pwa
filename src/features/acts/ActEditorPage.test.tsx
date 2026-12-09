@@ -25,6 +25,7 @@ vi.mock('@/api/acts.ts', () => ({
     signOffline: vi.fn(() => Promise.resolve({} as WorkActResponse)),
     remove: vi.fn(() => Promise.resolve()),
     fetchPdf: vi.fn(),
+    makeInterim: vi.fn(() => Promise.resolve({} as WorkActResponse)),
     addReceipt: vi.fn(() => Promise.resolve({})),
     updateReceipt: vi.fn(() => Promise.resolve({})),
     removeReceipt: vi.fn(() => Promise.resolve()),
@@ -901,5 +902,38 @@ describe('ActEditorPage — offline, an act never opened on this device (review 
 
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
     await waitFor(() => expect(router.state.location.pathname).not.toBe('/acts/a1'));
+  });
+});
+
+describe('ActEditorPage (FINAL act, iteration-final-act)', () => {
+  const kindButton = (name: string) => screen.getAllByRole('button', { name }).find((b) => b.textContent === name) as HTMLButtonElement;
+
+  it('«Фінальний» is off while anything stays open on the object, and says how much', async () => {
+    renderEditor();
+    await screen.findByText('Шпаклювання стін');
+    expect(kindButton('Фінальний').disabled).toBe(true);
+    // 66,5 × 145 + 30 × 50 + 100 × 20 + 40 × 90 — every open line of every estimate.
+    const hint = screen.getByText(/Ще відкрито робіт на/);
+    expect(hint.textContent?.replace(/\s+/g, ' ')).toContain(money(66.5 * 145 + 30 * 50 + 100 * 20 + 40 * 90));
+  });
+
+  it('«Фінальний» opens once this act closes everything that is left', async () => {
+    renderEditor();
+    await screen.findByText('Шпаклювання стін');
+    for (const name of ['Шпаклювання стін', 'Ґрунтування стін', 'Шпаклівка', 'Фарбування стель']) {
+      const row = screen.getByText(name).closest('.rounded-card') as HTMLElement;
+      fireEvent.click(within(row).getByRole('checkbox'));
+    }
+    await waitFor(() => expect(kindButton('Фінальний').disabled).toBe(false));
+  });
+
+  it('a signed FINAL act offers «Зробити проміжним», and asks first', async () => {
+    vi.mocked(actsApi.get).mockResolvedValue({ ...draftAct(), kind: 'FINAL', status: 'SIGNED' });
+    renderEditor();
+    fireEvent.click(await screen.findByRole('button', { name: 'Дії з актом' }));
+    fireEvent.click(await screen.findByText('Зробити проміжним'));
+    expect(await screen.findByText('Зробити акт проміжним?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Так, зробити проміжним' }));
+    await waitFor(() => expect(actsApi.makeInterim).toHaveBeenCalledWith('a1'));
   });
 });

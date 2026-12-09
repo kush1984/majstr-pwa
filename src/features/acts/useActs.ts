@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { actsApi } from '@/api/acts.ts';
 import { invalidateObjectMoney } from '@/features/economy/useEconomy.ts';
+import { PROJECTS_KEY } from '@/features/projects/useProjects.ts';
 import { CLIENT_DRIVEN_QUERY, anyAwaitingClientInterval, awaitingClientInterval } from '@/lib/clientDrivenQuery.ts';
 import type {
   WorkActCreateRequest,
@@ -78,6 +79,8 @@ export function useActsInvalidator(projectId: string) {
     // A signed act's receipts take what is left of the client's «на матеріал» money
     // (MaterialRefundSplit.toActs): the economy, «Гроші обʼєкта» and «Мої гроші» all move with it.
     invalidateObjectMoney(qc, projectId);
+    // A signed FINAL act completes the object (iteration-final-act) — its status card moves too.
+    void qc.invalidateQueries({ queryKey: PROJECTS_KEY });
   };
 }
 
@@ -133,6 +136,15 @@ export function useChangeActStatus(projectId: string) {
       void qc.invalidateQueries({ queryKey: progressKey(projectId) });
       invalidateObjectMoney(qc, projectId);
     },
+  });
+}
+
+/** «Зробити проміжним»: a SIGNED FINAL act stops closing the object, which goes back to work. */
+export function useMakeActInterim(projectId: string) {
+  const invalidate = useActsInvalidator(projectId);
+  return useMutation({
+    mutationFn: (id: string) => actsApi.makeInterim(id),
+    onSuccess: (_act, id) => invalidate(id),
   });
 }
 

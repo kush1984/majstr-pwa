@@ -317,6 +317,11 @@ export function EstimateEditorPage() {
   // the same way a signature does: read, share and print, no change. The server refuses it too.
   const readOnlyObject = project.data?.readOnly === true;
   const locked = signed || readOnlyObject;
+  // The estimates an act could close (the server's EstimateManualCloseService rule): signed, not an
+  // ADDENDUM. «Counted» is the server's to check — this response does not carry it, and an uncounted
+  // signed estimate (a superseded parent) is rare; the page then says why. Open on a read-only object
+  // too: it records a fact, it edits no document.
+  const canClosePositions = est != null && est.status === 'SIGNED' && est.kind !== 'ADDENDUM';
   // Receipts offered (default-on) for embedding in the PDF: this estimate's own, plus — for a
   // consolidated estimate — those of its source estimates (their receipts stay on the sources).
   // The object's progress photos are offered too (default-off) for a receipt saved as a plain photo.
@@ -572,6 +577,11 @@ export function EstimateEditorPage() {
                 {!locked && (
                   <ActionMenuItem icon="✏️" label={t('estimate.menuRename')} onClick={() => { close(); openEdit(); }} />
                 )}
+                {/* «Закрити позиції» (V236): work done without an act, from the estimate itself. */}
+                {canClosePositions && (
+                  <ActionMenuItem icon="☑️" label={t('economy.closePositions')}
+                    onClick={() => { close(); void navigate(routes.manualClose(est.id)); }} />
+                )}
                 {/* Entering selection from a named action, not from a long press: on Android a long
                     press competes with text selection and the context menu. */}
                 {!locked && est.items.length > 0 && (
@@ -823,7 +833,11 @@ export function EstimateEditorPage() {
                 status={est.status}
                 signedAt={est.signedAt}
                 onShare={guard(() => void onShare())}
-                onCreateAct={est.kind === 'ADDENDUM' || readOnlyObject ? undefined : () => void navigate(routes.newAct(projectId))}
+                // From inside one estimate the act is THAT estimate's (owner, 2026-12-09) — the same
+                // `scope` the economy panel's «Згенерувати акт» passes; the Acts tab offers them all.
+                onCreateAct={est.kind === 'ADDENDUM' || readOnlyObject ? undefined
+                  : () => void navigate(`${routes.newAct(projectId)}&scope=${est.id}`)}
+                onClosePositions={canClosePositions ? () => void navigate(routes.manualClose(est.id)) : undefined}
                 // The calculator asks the server for every figure it shows and caches nothing, so
                 // offline it opens on a spinner that never resolves. Say so at the door instead.
                 onMaterials={guard(() => void navigate(routes.materials(est.id)))}

@@ -410,6 +410,24 @@ describe('ObjectEconomySection', () => {
     });
   });
 
+  it('a material expense «Клієнт поверне» is sent as the client debt (V237)', async () => {
+    vi.mocked(economyApi.addExpense).mockResolvedValue(undefined as never);
+
+    renderSection('PRO');
+
+    fireEvent.click(await screen.findByRole('button', { name: '+ Додати' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Витратив/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Матеріали' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Клієнт поверне' }));
+    fireEvent.change(screen.getByPlaceholderText('0'), { target: { value: '3000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Зберегти' }));
+
+    await waitFor(() => expect(economyApi.addExpense).toHaveBeenCalled());
+    expect(vi.mocked(economyApi.addExpense).mock.calls[0][1]).toMatchObject({
+      amount: 3000, category: 'MATERIALS', clientRepays: true,
+    });
+  });
+
   it('«📷 Чек» goes to the object\'s receipts, where «хто платить» is decided', async () => {
     renderSection('PRO');
 
@@ -650,7 +668,7 @@ describe('ObjectEconomySection — the client\'s material line', () => {
 
     renderSection('PRO');
 
-    expect(await screen.findByText(new RegExp('в акти ' + money(4236.28)))).toBeTruthy();
+    expect(await screen.findByText(new RegExp('в рахунок договору ' + money(4236.28)))).toBeTruthy();
     expect(screen.getByText(/За матеріал розраховано/)).toBeTruthy();
   });
 

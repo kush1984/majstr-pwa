@@ -231,6 +231,13 @@
     "id": "string",
     "room": "string?"
   },
+  "EstimateManualCloseRequest": {
+    "lines": "array"
+  },
+  "EstimateManualCloseRequest.Line": {
+    "estimateItemId": "string",
+    "quantity": "number"
+  },
   "EstimateUpdateRequest": {
     "name": "string?",
     "notes": "string?",
@@ -240,6 +247,7 @@
   "ExpenseRequest": {
     "amount": "number",
     "category": "string",
+    "clientRepays": "boolean?",
     "note": "string?",
     "spentAt": "string?"
   },

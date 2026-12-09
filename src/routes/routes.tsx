@@ -18,6 +18,7 @@ import { ProfilePage } from '@/features/profile/ProfilePage.tsx';
 import { EstimateImportPage } from '@/features/estimate/EstimateImportPage.tsx';
 import { EstimateEditorPage } from '@/features/estimate/EstimateEditorPage.tsx';
 import { ActEditorPage } from '@/features/acts/ActEditorPage.tsx';
+import { ManualClosePage } from '@/features/economy/ManualClosePage.tsx';
 import { ShoppingListPage } from '@/features/shopping/ShoppingListPage.tsx';
 import { ProjectReceiptsPage } from '@/features/receipts/ProjectReceiptsPage.tsx';
 import { CashFlowPage } from '@/features/cash/CashFlowPage.tsx';
@@ -135,6 +136,8 @@ export const appRoutes: RouteObject[] = [
       // The material calculator reads ONE estimate's works, so it hangs off that estimate.
       { path: '/estimates/:id/materials', element: <MaterialCalculatorPage /> },
       { path: '/estimates/:id/items/:itemId/tile-layout', element: <TileLayoutPage /> },
+      // «Закрити позиції» (V236): the master's own done-marks on one signed estimate.
+      { path: '/estimates/:id/close', element: <ManualClosePage /> },
       // Static '/acts/new' ranks above the dynamic '/acts/:id' — the editor on an act that has no
       // server row yet and gets one only on «Зберегти».
       { path: '/acts/new', element: <ActEditorPage /> },

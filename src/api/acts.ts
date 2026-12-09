@@ -4,6 +4,8 @@ import { config } from '@/lib/config.ts';
 import type {
   ActReceiptRecognizeResponse,
   ActProgressResponse,
+  EstimateManualCloseRequest,
+  EstimateManualCloseResponse,
   WorkActCreateRequest,
   WorkActItemsRequest,
   WorkActPhotoResponse,
@@ -179,6 +181,20 @@ export const actsApi = {
   /** Owner-side status move: SENT→DRAFT (recall), SENT→REJECTED (client declined), REJECTED→DRAFT. */
   changeStatus(id: string, status: WorkActStatus): Promise<WorkActResponse> {
     return api.patch<WorkActResponse>(`/api/acts/${id}/status`, { status }).then((r) => r.data);
+  },
+
+  /** «Зробити проміжним»: a SIGNED FINAL act stops closing the object; the signed document is unchanged. */
+  makeInterim(id: string): Promise<WorkActResponse> {
+    return api.post<WorkActResponse>(`/api/acts/${id}/make-interim`).then((r) => r.data);
+  },
+
+  /** «Закрити позиції» (V236): a SIGNED estimate's lines with what acts and manual marks closed. */
+  manualClose(estimateId: string): Promise<EstimateManualCloseResponse> {
+    return api.get<EstimateManualCloseResponse>(`/api/estimates/${estimateId}/manual-close`).then((r) => r.data);
+  },
+
+  saveManualClose(estimateId: string, req: EstimateManualCloseRequest): Promise<EstimateManualCloseResponse> {
+    return api.put<EstimateManualCloseResponse>(`/api/estimates/${estimateId}/manual-close`, req).then((r) => r.data);
   },
 
   /** Same blob pattern as the estimate PDF — a bearer fetch, not a plain <a href>. */

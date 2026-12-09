@@ -225,6 +225,15 @@ function EstimatePanel({ panel, objectId, canGenerate, onGenerate }: {
                     onClick={() => { close(); onGenerate(); }}
                   />
                 )}
+                {/* «Закрити позиції» (V236): for a master who does not close work with acts — he
+                    ticks what is done (whole or part) and the economy stops calling it unworked. */}
+                {panel.countedInEconomy && (
+                  <ActionMenuItem
+                    icon="☑"
+                    label={t('economy.closePositions')}
+                    onClick={() => { close(); void navigate(routes.manualClose(panel.id)); }}
+                  />
+                )}
                 {/* Owner, 2026-11-24: reopen belongs here too, and when something stands in the way
                     the tap says what (the server's ReopenGuard), not a confirmation that then fails. */}
                 <ActionMenuItem
@@ -316,7 +325,11 @@ function ActsAxis({ acts, addedByActs }: {
   addedByActs: number;
 }) {
   const { t } = useTranslation();
-  const { contracted, acceptedByActs, received } = acts;
+  const { contracted, received } = acts;
+  // Work the master closed by hand, without an act («Закрити позиції», V236) is done work too: it
+  // counts toward «Виконано» and the balance, or the economy keeps calling the advance unworked.
+  const manual = acts.acceptedManually ?? 0;
+  const acceptedByActs = acts.acceptedByActs + manual;
   if (contracted === 0 && acceptedByActs === 0 && received === 0) return null;
   const diff = acceptedByActs - received;
   // Work still under contract but not yet closed by acts — the figure the master keeps re-deriving
@@ -336,8 +349,12 @@ function ActsAxis({ acts, addedByActs }: {
       {addedByActs > 0 && (
         <p className="mt-0.5 text-xs text-muted">{t('economy.addedByActs', { amount: formatMoney(addedByActs) })}</p>
       )}
-      <AxisStrip label={t('economy.acceptedByActs')} value={acceptedByActs} total={contracted}
+      <AxisStrip label={t(manual > 0 ? 'economy.acceptedDone' : 'economy.acceptedByActs')}
+        value={acceptedByActs} total={contracted}
         info={t('economy.acceptedInfo', { amount: formatMoney(notYetAccepted) })} />
+      {manual > 0 && (
+        <p className="mt-0.5 text-xs text-muted">{t('economy.closedManually', { amount: formatMoney(manual) })}</p>
+      )}
       <AxisStrip label={t('economy.received')} value={received} total={contracted} />
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-2">
         <span className="flex items-center gap-1 text-xs font-medium text-secondary">
