@@ -55,13 +55,14 @@ const layer: MarkupLayer = {
   ],
 };
 
-function renderSheet(l: MarkupLayer = layer, onClose = vi.fn(), limits: Partial<PlanLimits> = { maxEstimatesPerProject: null }) {
+function renderSheet(l: MarkupLayer = layer, onClose = vi.fn(), limits: Partial<PlanLimits> = { maxEstimatesPerProject: null },
+  photoId?: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   qc.setQueryData(PLAN_LIMITS_KEY, limits);
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={qc}><MemoryRouter>{children}</MemoryRouter></QueryClientProvider>
   );
-  render(<PhotoToEstimateSheet open projectId="p1" layer={l} onClose={onClose} />, { wrapper });
+  render(<PhotoToEstimateSheet open projectId="p1" photoId={photoId} layer={l} onClose={onClose} />, { wrapper });
   return onClose;
 }
 
@@ -113,21 +114,36 @@ describe('«В кошторис з фото»', () => {
     expect(JSON.parse(localStorage.getItem('majstr.markupToEstimate.v1') ?? '{}')).toEqual({ 'point:socket': 'sock', 'route:sockets': 'c25' });
   });
 
-  it('the proposals stay after he tries his own position, and one tap takes a proposal back', async () => {
+  it('several positions for one kind: each tap adds one, each becomes its own line (owner, 2026-12-09)', async () => {
     vi.mocked(catalogApi.list).mockResolvedValue([
       pos('c25', 'Прокладання кабелю 3×2,5', 'M', 45),
       pos('c15', 'Прокладання кабелю 3×1,5', 'M', 40),
       pos('gofra', 'Монтаж гофри', 'M', 20),
     ]);
+    vi.mocked(estimatesApi.addItemsFromCatalogBatch).mockResolvedValue(undefined as never);
     renderSheet({ ...layer, items: layer.items.filter((i) => i.id === 'r') });
     fireEvent.click(await screen.findByText('Інша позиція з каталогу'));
     fireEvent.click(screen.getByText('Монтаж гофри'));
-    // His pick on top, the proposals still listed under it.
-    expect(screen.getByRole('button', { name: 'Змінити позицію: Монтаж гофри' })).toBeTruthy();
-    expect(screen.getByText('Запропоновані:')).toBeTruthy();
+    // His pick and the proposals, side by side — the proposals are not replaced.
+    expect(screen.getByRole('button', { name: /Монтаж гофри/, pressed: true })).toBeTruthy();
+    expect(screen.getByText('Пропоновані позиції — можна кілька')).toBeTruthy();
     fireEvent.click(screen.getByText('Прокладання кабелю 3×1,5'));
-    expect(screen.queryByRole('button', { name: 'Змінити позицію: Монтаж гофри' })).toBeNull();
     expect(screen.getByRole('button', { name: /Прокладання кабелю 3×1,5/, pressed: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Монтаж гофри/, pressed: true })).toBeTruthy();
+    // A second tap takes one off again.
+    fireEvent.click(screen.getByRole('button', { name: /Монтаж гофри/, pressed: true }));
+    expect(screen.queryByRole('button', { name: /Монтаж гофри/, pressed: true })).toBeNull();
+  });
+
+  it('offers only what the photo has not given yet; a fully given kind is listed once below', async () => {
+    localStorage.setItem('majstr.markupTakenQty.v1', JSON.stringify({ ph1: { 'point:socket': 1, 'route:sockets': 7.4 } }));
+    renderSheet(layer, vi.fn(), { maxEstimatesPerProject: null }, 'ph1');
+
+    // 2 sockets, 1 given before → 1 offered, said so.
+    expect(await screen.findByLabelText('Кількість: Розетка')).toHaveProperty('value', '1');
+    expect(screen.getByText(/1 вже додано раніше/)).toBeTruthy();
+    // The route was given whole — not a row any more, only the quiet line.
+    expect(screen.getByText(/Уже додано раніше: .*7,4/)).toBeTruthy();
   });
 
   it('a position picked by hand from his catalog ticks the row', async () => {

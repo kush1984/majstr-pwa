@@ -462,6 +462,24 @@ export function grabTest(layer: MarkupLayer, p: Pt, tolerance: number, selectedI
   return null;
 }
 
+/** The nearest end / corner / point of any element but `excludeId` within `tolerance` — what a moved end
+ *  snaps onto (redesign 2026-12-09). */
+export function nearestEnd(layer: MarkupLayer, p: Pt, tolerance: number, excludeId: string | null): Pt | null {
+  let best: Pt | null = null;
+  let bestD = tolerance;
+  const consider = (q: Pt) => {
+    const d = dist(p, q);
+    if (d <= bestD) { best = q; bestD = d; }
+  };
+  for (const it of layer.items) {
+    if (it.id === excludeId) continue;
+    if (it.kind === 'point') consider(it.p);
+    else if (it.kind === 'route') it.pts.forEach(consider);
+    else if (it.kind === 'dim' || it.kind === 'opening') { consider(it.a); consider(it.b); }
+  }
+  return best;
+}
+
 /** Draw a scene on a 2D context already scaled to photo pixels. */
 export function drawScene(ctx: CanvasRenderingContext2D, ops: DrawOp[]): void {
   const fontOf = (px: number, bold?: boolean) =>

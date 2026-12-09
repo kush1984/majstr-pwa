@@ -22,7 +22,7 @@ import {
   pointCounts,
   routeLength,
 } from './markupModel.ts';
-import { COLOR_HEX, type SceneLabels, type Stamp, buildScene, canvasMeasure, drawScene, footerHeight, grabTest } from './markupScene.ts';
+import { COLOR_HEX, type SceneLabels, type Stamp, buildScene, canvasMeasure, drawScene, footerHeight, grabTest, nearestEnd } from './markupScene.ts';
 import { MarkupKeypad } from './MarkupKeypad.tsx';
 import { keepRouteType } from './routePrefs.ts';
 
@@ -39,21 +39,23 @@ import { keepRouteType } from './routePrefs.ts';
 
 /** A finger is ~28 css px wide wherever the photo is zoomed. */
 const FINGER_PX = 28;
+/** The picked element's end rings, radius in css px — a thumb-sized target. */
+const HANDLE_PX = 22;
 const LOUPE_PX = 132;
 const LOUPE_ZOOM = 2.5;
 /** A finger that moved less than this is still a tap (css px). */
 const SLOP_PX = 8;
-/** Held this still this long, the press places precisely under the loupe instead of moving the photo. */
-const HOLD_MS = 300;
 
 type View = { scale: number; tx: number; ty: number };
 type Gesture =
   | null
   // Down, not yet decided: a tap (place / select), a drag of `grab`, a swipe (pan) or a hold (place).
-  | { kind: 'press'; pointerId: number; start: Pt; at: number; grab: { id: string; part: DragPart } | null }
+  | { kind: 'press'; pointerId: number; start: Pt; grab: { id: string; part: DragPart } | null; onPending: boolean }
+  | { kind: 'draw'; pointerId: number }
   | { kind: 'place'; pointerId: number }
   | { kind: 'pan'; pointerId: number; start: Pt; view0: View }
   | { kind: 'drag'; pointerId: number; id: string; part: DragPart }
+  | { kind: 'dragPending'; pointerId: number }
   | { kind: 'pinch'; d0: number; mid0: Pt; view0: View };
 
 export type MarkupEditorResult = { layer: MarkupLayer; hiddenWorks: boolean };
@@ -188,6 +190,25 @@ export function PhotoMarkupEditor({
       selectedId: s.selectedId,
       measure: canvasMeasure(ctx),
     }));
+    // The picked element's ends: big rings a thumb finds (≥ 44 css px, Procore / ImageMeter), drawn in
+    // SCREEN size whatever the zoom — the scene's own handles scale with the photo and get tiny.
+    const sel = s.selectedId ? s.layer.items.find((i) => i.id === s.selectedId) : undefined;
+    if (sel) {
+      const ends = sel.kind === 'point' || sel.kind === 'label' ? [sel.p] : sel.kind === 'route' ? sel.pts : [sel.a, sel.b];
+      for (const q of ends) {
+        ctx.fillStyle = 'rgba(249,115,22,0.25)';
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, HANDLE_PX / v.scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 3 / v.scale;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, 4 / v.scale, 0, Math.PI * 2);
+        ctx.fillStyle = '#f97316';
+        ctx.fill();
+      }
+    }
     // A route under way: its corners so far, and a guide to where the next one will land.
     if (s.route) {
       const color = COLOR_HEX[s.color ?? ROUTE_TYPE_COLOR[s.routeType]];
@@ -250,8 +271,14 @@ export function PhotoMarkupEditor({
     return () => cancelAnimationFrame(id);
   }, [state, size, frame, hover, paint]);
 
-  // The loupe: the spot under the finger, magnified, in the corner away from it, with a cross.
-  const loupeLeft = hover ? hover.screen.x > size.w / 2 : false;
+  // The loupe: the spot under the finger, magnified, ABOVE the finger (Shift, CHI 2007 — ~22 mm over the
+  // touch); near the top edge it moves to the side away from the finger. The finger never covers the point.
+  const loupeAt = (f: Pt): { left: number; top: number } => {
+    const above = f.y - LOUPE_PX - 64;
+    if (above >= 4) return { left: Math.max(4, Math.min(size.w - LOUPE_PX - 4, f.x - LOUPE_PX / 2)), top: above };
+    const left = f.x > size.w / 2 ? f.x - LOUPE_PX - 56 : f.x + 56;
+    return { left: Math.max(4, Math.min(size.w - LOUPE_PX - 4, left)), top: Math.max(4, f.y - LOUPE_PX / 2) };
+  };
   useEffect(() => {
     const canvas = loupeRef.current;
     if (!canvas || !hover) return;
@@ -336,6 +363,25 @@ export function PhotoMarkupEditor({
   };
   const tolerance = () => FINGER_PX / viewRef.current.scale;
 
+  /** The tool draws by finger (dimension, opening); the others place at the crosshair by a button. */
+  const drawsByFinger = (s: EditorState) => s.armed && (s.tool === 'dim' || s.tool === 'opening');
+  /** Points, routes and labels are placed at the screen's crosshair, never by a tap (redesign 2026-12-09). */
+  const usesCrosshair = (s: EditorState) => s.armed && !drawsByFinger(s);
+
+  /**
+   * Where a moved end lands: on the nearest end of ANOTHER element within a finger (a chain of sizes, a
+   * cable to a socket), with a short buzz when it catches — the iOS ruler's feedback. Weak on purpose: a
+   * finger's width, never more (ImageMeter warns a strong snap jumps to the wrong place).
+   */
+  const snapped = useRef<string | null>(null);
+  const snapPoint = (p: Pt, excludeId: string | null): Pt => {
+    const hit = nearestEnd(stateRef.current.layer, p, tolerance(), excludeId);
+    const key = hit ? `${hit.x}:${hit.y}` : null;
+    if (key && key !== snapped.current) navigator.vibrate?.(12);
+    snapped.current = key;
+    return hit ?? p;
+  };
+
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (readOnly) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -356,22 +402,21 @@ export function PhotoMarkupEditor({
     const screen = local(e);
     const photo = toPhoto(screen);
     const s = stateRef.current;
-    // A tool halfway (a dimension's first end, a route's corners) takes every tap; nothing is grabbed.
-    const grab = s.pending || s.route ? null : grabTest(s.layer, photo, tolerance(), s.selectedId);
+    snapped.current = null;
+    // Only the SELECTED element's ends move (Procore, ImageMeter): a press on anything else never shifts
+    // it by accident. The half-drawn first end of a size moves too.
+    const onPending = Boolean(s.pending) && Math.hypot(photo.x - s.pending!.x, photo.y - s.pending!.y) <= tolerance();
+    const grab = !onPending && s.selectedId ? grabTest(s.layer, photo, (HANDLE_PX + 8) / viewRef.current.scale, s.selectedId) : null;
     gesture.current = {
-      kind: 'press', pointerId: e.pointerId, start: screen, at: e.timeStamp,
-      grab: grab && grab.part !== 'body' ? { id: grab.id, part: grab.part } : null,
+      kind: 'press', pointerId: e.pointerId, start: screen,
+      grab: grab && grab.id === s.selectedId && grab.part !== 'body' ? { id: grab.id, part: grab.part } : null, onPending,
     };
-    // The loupe shows where a tap lands; a swipe takes it away again.
-    setHover({ photo, screen });
+    // The loupe only where the finger is about to place or move a point — never on a pan.
+    if (onPending || gesture.current.grab || (drawsByFinger(s) && !s.pending)) setHover({ photo, screen });
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!pointers.current.has(e.pointerId)) {
-      // A mouse hovering with a two-tap tool half done: show where the second end would go.
-      if (e.pointerType === 'mouse' && (stateRef.current.pending || stateRef.current.route)) setHover(null);
-      return;
-    }
+    if (!pointers.current.has(e.pointerId)) return;
     pointers.current.set(e.pointerId, local(e));
     const g = gesture.current;
     if (!g) return;
@@ -392,18 +437,22 @@ export function PhotoMarkupEditor({
     }
     if (e.pointerId !== g.pointerId) return;
     const screen = local(e);
+    const s = stateRef.current;
     if (g.kind === 'press') {
       const moved = Math.hypot(screen.x - g.start.x, screen.y - g.start.y) > SLOP_PX;
       if (!moved) return;
-      if (g.grab) {
-        // Pressed on a point / an end / a corner and moved: it follows the finger. One undo step.
+      if (g.onPending) {
+        gesture.current = { kind: 'dragPending', pointerId: g.pointerId };
+      } else if (g.grab) {
+        // The selected element's end follows the finger. One undo step.
         dispatch({ type: 'dragStart', id: g.grab.id });
         gesture.current = { kind: 'drag', pointerId: g.pointerId, id: g.grab.id, part: g.grab.part };
-      } else if (e.timeStamp - g.at >= HOLD_MS) {
-        // Held still first: a precise placement under the loupe, as before.
-        gesture.current = { kind: 'place', pointerId: g.pointerId };
+      } else if (drawsByFinger(s) && !s.pending) {
+        // A size / an opening is drawn in one stroke: the press was its start, the release is its end.
+        dispatch({ type: 'tap', p: snapPoint(toPhoto(g.start), null), tolerance: tolerance(), id: newUuid() });
+        gesture.current = { kind: 'draw', pointerId: g.pointerId };
       } else {
-        // A swipe moves the photo — it never draws.
+        // Everywhere else one finger moves the photo — it never draws.
         gesture.current = { kind: 'pan', pointerId: g.pointerId, start: g.start, view0: { ...viewRef.current } };
         setHover(null);
         return;
@@ -418,8 +467,9 @@ export function PhotoMarkupEditor({
       setFrame((f) => f + 1);
       return;
     }
-    const photo = toPhoto(screen);
+    const photo = snapPoint(toPhoto(screen), cur.kind === 'drag' ? cur.id : null);
     if (cur.kind === 'drag') dispatch({ type: 'drag', id: cur.id, part: cur.part, p: photo });
+    if (cur.kind === 'dragPending') dispatch({ type: 'movePending', p: photo });
     setHover({ photo, screen });
   };
 
@@ -431,17 +481,36 @@ export function PhotoMarkupEditor({
       if (pointers.current.size === 0) gesture.current = null;
       return;
     }
-    if (g && e.pointerId === g.pointerId && had === 1) {
-      // A tap (never left the slop) or a held placement lands; a drag or a swipe placed nothing.
-      if ((g.kind === 'place' || g.kind === 'press') && e.type === 'pointerup') {
-        const photo = toPhoto(local(e));
-        const before = stateRef.current;
-        dispatch({ type: 'tap', p: photo, tolerance: tolerance(), id: newUuid() });
+    if (g && e.pointerId === g.pointerId && had === 1 && e.type === 'pointerup') {
+      const s = stateRef.current;
+      if (g.kind === 'draw') {
+        // The release is the second end of the stroke.
+        const before = s;
+        dispatch({ type: 'tap', p: snapPoint(toPhoto(local(e)), null), tolerance: tolerance(), id: newUuid() });
+        countAdded(before);
+      } else if (g.kind === 'press' && !g.onPending) {
+        // A tap (the finger never left its spot): with a size tool armed it is an end (tap → tap still
+        // works); otherwise it picks an element or lets the pick go — it never places a point.
+        const before = s;
+        dispatch({ type: 'tap', p: toPhoto(local(e)), tolerance: tolerance(), id: newUuid() });
         countAdded(before);
       }
     }
     gesture.current = null;
+    snapped.current = null;
     setHover(null);
+  };
+
+  /** The crosshair's spot, in photo pixels: the middle of what the canvas shows above the bottom bars. */
+  const crosshairScreen = (): Pt => ({ x: size.w / 2, y: Math.max(40, (size.h - overlayH) / 2) });
+  const placeAtCrosshair = () => {
+    const before = stateRef.current;
+    const p = toPhoto(crosshairScreen());
+    if (before.tool === 'route') dispatch({ type: 'routeAdd', p, tolerance: tolerance() });
+    else {
+      dispatch({ type: 'placeAt', p, tolerance: tolerance(), id: newUuid() });
+      countAdded(before);
+    }
   };
 
   // What a tap just added, for the funnel — read off the reducer's NEXT state on the following render.
@@ -467,18 +536,22 @@ export function PhotoMarkupEditor({
   };
 
   // ---- the hint line -------------------------------------------------------
+  const selected = state.selectedId ? state.layer.items.find((i) => i.id === state.selectedId) ?? null : null;
   const hint = readOnly ? t('markup.newer')
+    : !state.armed ? t(selected ? 'markup.hint.selected' : 'markup.hint.view')
+    : state.tool === 'point' ? t('markup.hint.crossPoint')
+    : state.tool === 'route' ? t('markup.hint.crossRoute')
+    : state.tool === 'label' ? t('markup.hint.crossLabel')
     : state.tool === 'dim' ? t(state.pending ? 'markup.hint.dimEnd' : 'markup.hint.dimStart')
       : state.tool === 'opening' ? t(state.pending ? 'markup.hint.openingEnd' : 'markup.hint.openingStart')
         : state.tool === 'point' ? t('markup.hint.point')
           : state.tool === 'route' ? t(!state.route ? 'markup.hint.routeStart' : state.route.length < 2 ? 'markup.hint.routeNext' : 'markup.hint.routeMore')
             : t('markup.hint.label');
 
-  const selected = state.selectedId ? state.layer.items.find((i) => i.id === state.selectedId) ?? null : null;
   const counts = pointCounts(state.layer.items);
 
   const toolButton = (tool: Tool | 'more', icon: string, label: string) => {
-    const active = tool === 'more' ? state.panel?.kind === 'more' : state.tool === tool && state.panel?.kind !== 'more';
+    const active = tool === 'more' ? state.panel?.kind === 'more' : state.armed && state.tool === tool && state.panel?.kind !== 'more';
     return (
       <button
         key={tool}
@@ -487,6 +560,7 @@ export function PhotoMarkupEditor({
         aria-pressed={active}
         onClick={() => {
           if (tool === 'more') dispatch({ type: 'panel', panel: state.panel?.kind === 'more' ? null : { kind: 'more' } });
+          else if (active) dispatch({ type: 'disarm' });
           else dispatch({ type: 'setTool', tool });
         }}
         className={cn(
@@ -525,7 +599,16 @@ export function PhotoMarkupEditor({
             {saving ? t('markup.saving') : t('markup.done')}
           </button>
         </div>
-        <p className="px-4 pb-1 text-[13px] text-white/70" aria-live="polite">{hint}</p>
+        <div className="flex min-h-8 items-center gap-2 px-4 pb-1">
+          <p className="min-w-0 flex-1 text-[13px] text-white/70" aria-live="polite">{hint}</p>
+          {/* A first end placed by mistake is the commonest stray dot: one tap takes it away. */}
+          {(state.pending || state.route) && !readOnly && (
+            <button type="button" onClick={() => dispatch({ type: 'cancelPending' })}
+              className="flex-shrink-0 rounded-full bg-white/10 px-3 py-1 text-[13px] font-semibold text-white">
+              ✕ {t('markup.cancelStart')}
+            </button>
+          )}
+        </div>
 
         <div ref={wrapRef} className="relative min-h-0 flex-1 overflow-hidden">
           <canvas
@@ -542,9 +625,19 @@ export function PhotoMarkupEditor({
             <canvas
               ref={loupeRef}
               aria-hidden
-              className={cn('pointer-events-none absolute top-2 rounded-full border-2 border-white shadow-lg', loupeLeft ? 'left-2' : 'right-2')}
-              style={{ width: LOUPE_PX, height: LOUPE_PX }}
+              className="pointer-events-none absolute z-20 rounded-full border-2 border-white shadow-lg"
+              style={{ width: LOUPE_PX, height: LOUPE_PX, ...loupeAt(hover.screen) }}
             />
+          )}
+          {/* Points, routes and labels go where the crosshair is — the finger moves the photo under it and
+              the button places, so a stray tap can never leave a dot (Google Maps measure, magicplan). */}
+          {usesCrosshair(state) && !state.panel && !readOnly && (
+            <div aria-hidden className="pointer-events-none absolute z-10"
+              style={{ left: crosshairScreen().x - 22, top: crosshairScreen().y - 22, width: 44, height: 44 }}>
+              <span className="absolute left-1/2 top-0 h-full w-[2px] -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.6)]" />
+              <span className="absolute left-0 top-1/2 h-[2px] w-full -translate-y-1/2 bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.6)]" />
+              <span className="absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#f97316]" />
+            </div>
           )}
           {state.hiddenWorks && (
             <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-black/70 px-3 py-1 text-xs font-semibold">
@@ -564,14 +657,26 @@ export function PhotoMarkupEditor({
                 className="flex h-11 items-center gap-1 rounded-xl bg-white/10 px-3 text-sm font-semibold text-[#fca5a5]">
                 🗑 {t('markup.deleteThis')}
               </button>
-              <button type="button" onClick={() => dispatch({ type: 'setTool', tool: state.tool })}
+              <button type="button" onClick={() => dispatch({ type: 'disarm' })}
                 className="h-11 rounded-xl bg-white/10 px-3 text-sm font-semibold text-white">
                 {t('markup.deselect')}
               </button>
             </div>
           )}
           {/* The point tool's type row: the chosen type sticks; the count is live. */}
-          {state.tool === 'point' && !state.panel && !readOnly && (
+          {state.armed && state.tool === 'point' && !state.panel && !readOnly && (
+            <div className="flex gap-2 bg-[#0b0f14]/90 px-2 pt-2">
+              <button type="button" onClick={placeAtCrosshair}
+                className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-brand text-base font-bold text-white">
+                ＋ {t('markup.cross.placePoint', { type: t(`markup.pointTypes.${state.pointType}`) })}
+              </button>
+              <button type="button" onClick={() => dispatch({ type: 'disarm' })}
+                className="min-h-12 rounded-xl bg-white/10 px-4 text-sm font-semibold text-white">
+                {t('markup.cross.done')}
+              </button>
+            </div>
+          )}
+          {state.armed && state.tool === 'point' && !state.panel && !readOnly && (
             <div className="flex gap-2 overflow-x-auto bg-[#0b0f14]/90 px-2 py-2 scrollbar-none">
               {POINT_TYPES.map((pt: PointType) => (
                 <button key={pt} type="button" aria-pressed={state.pointType === pt}
@@ -587,7 +692,26 @@ export function PhotoMarkupEditor({
 
           {/* The route tool's row: what runs there (its colour follows), and «Завершити» once it has two
               corners — outside the scrolling chips, so it is never scrolled away. */}
-          {state.tool === 'route' && !state.panel && !readOnly && (
+          {state.armed && state.tool === 'route' && !state.panel && !readOnly && (
+            <div className="flex gap-2 bg-[#0b0f14]/90 px-2 pt-2">
+              <button type="button" onClick={placeAtCrosshair}
+                className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-brand text-base font-bold text-white">
+                ＋ {t(state.route ? 'markup.cross.routeNext' : 'markup.cross.routeStart')}
+              </button>
+              {state.route && state.route.length >= 2 ? (
+                <button type="button" onClick={() => dispatch({ type: 'finishRoute', id: newUuid() })}
+                  className="min-h-12 rounded-xl bg-white px-4 text-sm font-bold text-[#0b0f14]">
+                  ✓ {t('markup.route.finish')}
+                </button>
+              ) : (
+                <button type="button" onClick={() => dispatch({ type: 'disarm' })}
+                  className="min-h-12 rounded-xl bg-white/10 px-4 text-sm font-semibold text-white">
+                  {t('markup.cross.done')}
+                </button>
+              )}
+            </div>
+          )}
+          {state.armed && state.tool === 'route' && !state.panel && !readOnly && (
             <div className="flex items-center gap-2 bg-[#0b0f14]/90 py-2 pl-2">
               <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto scrollbar-none">
                 {ROUTE_TYPES.map((rt) => (
@@ -600,12 +724,29 @@ export function PhotoMarkupEditor({
                   </button>
                 ))}
               </div>
-              {state.route && state.route.length >= 2 && (
-                <button type="button" onClick={() => dispatch({ type: 'finishRoute', id: newUuid() })}
-                  className="mr-2 flex min-h-11 flex-shrink-0 items-center rounded-full bg-white px-4 text-sm font-bold text-[#0b0f14]">
-                  ✓ {t('markup.route.finish')}
-                </button>
-              )}
+            </div>
+          )}
+          {/* A label at the crosshair. */}
+          {state.armed && state.tool === 'label' && !state.panel && !readOnly && (
+            <div className="flex gap-2 bg-[#0b0f14]/90 p-2">
+              <button type="button" onClick={placeAtCrosshair}
+                className="flex min-h-12 flex-1 items-center justify-center rounded-xl bg-brand text-base font-bold text-white">
+                ＋ {t('markup.cross.label')}
+              </button>
+              <button type="button" onClick={() => dispatch({ type: 'disarm' })}
+                className="min-h-12 rounded-xl bg-white/10 px-4 text-sm font-semibold text-white">
+                {t('markup.cross.done')}
+              </button>
+            </div>
+          )}
+          {/* VIEW: nothing is armed — a tap only picks. The last tool is one big tap away (ImageMeter's
+              «Add» repeating the last measure). */}
+          {!state.armed && !selected && !state.panel && !readOnly && (
+            <div className="flex justify-end p-2">
+              <button type="button" onClick={() => dispatch({ type: 'setTool', tool: state.tool })}
+                className="flex min-h-12 items-center gap-2 rounded-full bg-brand px-5 text-base font-bold text-white shadow-lg">
+                ＋ {t(`markup.toolNames.${state.tool}`)}
+              </button>
             </div>
           )}
 

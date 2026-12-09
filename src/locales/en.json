@@ -828,7 +828,7 @@
     "noteHidden": "The client does not see this comment"
   },
   "economy": {
-    "overpaid": "Client overpaid",
+    "overpaidLine": "Client overpaid",
     "overpaidInfo": "The client paid more than the contract. The money is already in your income. If it was an advance for another object, record it there and reduce the payment here.",
     "acceptedDone": "Done",
     "closedManually": "of which closed by hand, without an act — {{amount}}",
@@ -3066,6 +3066,9 @@
     "revokeMessage": "Whoever already has this link will no longer see the photos. A new one is created next time."
   },
   "markup": {
+    "toolNames": {"dim": "Size", "opening": "Opening", "point": "Point", "route": "Route", "label": "Label"},
+    "cross": {"placePoint": "Place: {{type}}", "done": "Done", "routeStart": "Route start", "routeNext": "Turn / end", "label": "Label here"},
+    "cancelStart": "Cancel start",
     "title": "Markup",
     "beta": "Beta",
     "close": "Close",
@@ -3083,7 +3086,12 @@
       "more": "More"
     },
     "hint": {
-      "dimStart": "Tap where the size starts",
+      "crossLabel": "Put the crosshair where the label goes",
+      "crossRoute": "Put the crosshair on each turn of the route and tap «＋»",
+      "crossPoint": "Move the photo to put the crosshair on the spot, then tap «＋»",
+      "selected": "Drag the big circle at an end to move it",
+      "view": "Pick a tool below. Tap a size or a point to change it",
+      "dimStart": "Drag your finger from one end of the size to the other",
       "dimEnd": "Now where it ends",
       "openingStart": "Tap a corner of the opening",
       "openingEnd": "Now the opposite corner",
@@ -3144,6 +3152,11 @@
       "failed": "Could not save — try again"
     },
     "toEstimate": {
+      "takenPart": "{{n}} added before — only the new ones here",
+      "takenBefore": "Added before: {{list}}",
+      "allTaken": "Everything on this photo is already in the estimate. Add new points or routes and they will show here.",
+      "addAnother": "Another catalog position",
+      "proposedMany": "Suggested positions — pick any number",
       "title": "Photo to estimate",
       "nothing": "Nothing to count on this photo yet: place points (sockets, outlets) or draw routes.",
       "into": "Into «{{name}}». Positions come from your catalog, at your prices.",

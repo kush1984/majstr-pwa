@@ -30,6 +30,8 @@ export type PhotoQuantity = {
   estimated: boolean;
   /** Routes of this type with no length at all — not in `qty`. */
   unknown: number;
+  /** Already put into an estimate from this photo — `qty` is then what is left (set by the sheet). */
+  taken?: number;
 };
 
 export function photoQuantities(layer: MarkupLayer): PhotoQuantity[] {

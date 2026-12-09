@@ -21,13 +21,13 @@ import { hitTest } from './markupScene.ts';
  * What the markup editor knows, and every change it can make — PURE, so the rules of a tap are
  * tested without a canvas or a finger.
  *
- * <p>The tool STAYS chosen: three dimensions in a row are three pairs of taps, not three trips to the
- * bottom bar. A tap on an element's NUMBER edits it; anywhere else the tool places. A dimension or an
- * opening is two taps (start → end), never a drag — a thumb that slips while dragging draws a wrong
- * line, two taps under the loupe do not.</p>
+ * <p><b>A tool is ARMED for one element (redesign 2026-12-09, after ImageMeter / Procore):</b> nothing is
+ * placed unless a tool is armed. A dimension or an opening is drawn (press → drag → release, or tap → tap)
+ * and the editor goes back to VIEW, where a tap only selects or lets go — a stray tap can no longer leave
+ * a dot. «+ Розмір» re-arms the last tool. Points, labels and route corners are placed at the screen's
+ * CROSSHAIR with a button (`placeAt`, `routeAdd`), so those tools stay armed: no tap places them.</p>
  *
- * <p>A route is taps too: each tap a corner, a tap on the last corner (or «Завершити») ends it. A corner
- * tapped on a point lands ON it — a cable runs to the socket, not next to it.</p>
+ * <p>A route corner placed on a point lands ON it — a cable runs to the socket, not next to it.</p>
  */
 export type Tool = 'dim' | 'opening' | 'point' | 'label' | 'route';
 
@@ -45,6 +45,8 @@ export interface EditorState {
   /** Layers before each change, newest last — «↶ Скасувати». */
   past: MarkupLayer[];
   tool: Tool;
+  /** The tool places something. False = VIEW: a tap selects or lets go, nothing is drawn. */
+  armed: boolean;
   /** The first tap of a two-tap tool, waiting for its second. */
   pending: Pt | null;
   /** The corners of a route being drawn; null = none under way. */
@@ -63,6 +65,16 @@ export type EditorAction =
   | { type: 'tap'; p: Pt; tolerance: number; id: string }
   | { type: 'dragStart'; id?: string }
   | { type: 'drag'; id: string; part: DragPart; p: Pt }
+  /** The first end of a dimension / opening, dragged before the second tap (owner, 2026-12-09). */
+  | { type: 'movePending'; p: Pt }
+  /** «Скасувати початок»: the first end is dropped, nothing was drawn. */
+  | { type: 'cancelPending' }
+  /** A point at the crosshair (the point tool), or a label's place (opens its words). */
+  | { type: 'placeAt'; p: Pt; tolerance: number; id: string }
+  /** A route corner at the crosshair; on a point it lands ON the point. */
+  | { type: 'routeAdd'; p: Pt; tolerance: number }
+  /** Back to VIEW: the armed tool is put down, a half-drawn element dropped. */
+  | { type: 'disarm' }
   /** `source` = 'laser' when the electronic tape sent it (see markupModel); the keypad omits it. */
   | { type: 'setDim'; id: string; mm: number | null; next?: boolean; source?: ValueSource }
   | { type: 'setRoute'; id: string; mm: number | null; source?: ValueSource }
@@ -87,8 +99,8 @@ export type DragPart = 'a' | 'b' | 'p' | number;
 const HISTORY = 60;
 
 export function initialState(layer: MarkupLayer, hiddenWorks: boolean, routeType: RouteType = 'sockets'): EditorState {
-  return { layer, past: [], tool: 'dim', pending: null, route: null, selectedId: null, pointType: 'socket', routeType, color: null,
-    panel: null, hiddenWorks };
+  return { layer, past: [], tool: 'dim', armed: false, pending: null, route: null, selectedId: null, pointType: 'socket',
+    routeType, color: null, panel: null, hiddenWorks };
 }
 
 function commit(s: EditorState, layer: MarkupLayer): EditorState {
@@ -106,53 +118,56 @@ function replaceItem(layer: MarkupLayer, id: string, edit: (it: MarkupItem) => M
 const near = (a: Pt, b: Pt, tol: number) => Math.hypot(a.x - b.x, a.y - b.y) < tol;
 
 function tap(s: EditorState, p: Pt, tolerance: number, id: string): EditorState {
-  // A tap on a number edits that element — unless a tool is halfway: then it is the next end / corner.
-  if (!s.pending && !s.route) {
+  // VIEW, or a crosshair tool (points, routes, labels are placed by their button, never by a tap): a tap
+  // on an element picks it — its number opens its panel — and a tap on nothing lets the pick go.
+  if (!s.armed || (s.tool !== 'dim' && s.tool !== 'opening')) {
+    if (s.pending || s.route) return s;
     const hit = hitTest(s.layer, p, tolerance, s.selectedId);
     const it = hit?.part === 'body' ? s.layer.items.find((i) => i.id === hit.id) : undefined;
-    // With «Траса» in hand a point is where a route starts, not a thing to edit.
-    if (it && !(s.tool === 'route' && it.kind === 'point')) {
-      const panel: Panel = it.kind === 'dim' ? { kind: 'dim', id: it.id }
-        : it.kind === 'opening' ? { kind: 'opening', id: it.id }
-          : it.kind === 'route' ? { kind: 'route', id: it.id }
-            : it.kind === 'label' ? { kind: 'label', id: it.id, p: it.p }
-              : null;
-      return { ...s, selectedId: it.id, panel };
-    }
+    if (!it) return s.selectedId || s.panel ? { ...s, selectedId: null, panel: null } : s;
+    return { ...s, selectedId: it.id, panel: panelFor(it) };
   }
   if (s.layer.items.length >= MAX_ITEMS) return s;
+  if (!s.pending) return { ...s, pending: p, selectedId: null, panel: null };
+  const a = s.pending;
+  const b = s.tool === 'dim' ? snapAxis(a, p) : p;
+  if (near(a, b, tolerance)) return { ...s, pending: null }; // a double tap on one spot is not a line
+  const color = s.color ?? 'green';
+  const item: MarkupItem = s.tool === 'dim'
+    ? { id, kind: 'dim', a, b, mm: null, source: 'manual', color }
+    : { id, kind: 'opening', a, b, widthMm: null, heightMm: null, count: 1, color };
+  const next = commit(s, withItems(s.layer, [...s.layer.items, item]));
+  // One element per arming: the editor is back in VIEW, the keypad open for what was just drawn.
+  return { ...next, pending: null, armed: false, selectedId: id, panel: { kind: s.tool, id } };
+}
 
-  switch (s.tool) {
-    case 'dim':
-    case 'opening': {
-      if (!s.pending) return { ...s, pending: p, selectedId: null, panel: null };
-      const a = s.pending;
-      const b = s.tool === 'dim' ? snapAxis(a, p) : p;
-      if (near(a, b, tolerance)) return { ...s, pending: null }; // a double tap on one spot is not a line
-      const color = s.color ?? 'green';
-      const item: MarkupItem = s.tool === 'dim'
-        ? { id, kind: 'dim', a, b, mm: null, source: 'manual', color }
-        : { id, kind: 'opening', a, b, widthMm: null, heightMm: null, count: 1, color };
-      const next = commit(s, withItems(s.layer, [...s.layer.items, item]));
-      return { ...next, pending: null, selectedId: id, panel: { kind: s.tool, id } };
-    }
-    case 'point': {
-      const item: MarkupItem = { id, kind: 'point', p, type: s.pointType, color: s.color ?? POINT_TYPE_COLOR[s.pointType] };
-      return { ...commit(s, withItems(s.layer, [...s.layer.items, item])), selectedId: null };
-    }
-    case 'label':
-      return { ...s, selectedId: null, panel: { kind: 'label', id: null, p } };
-    case 'route': {
-      const onPoint = pointUnder(s.layer, p, tolerance);
-      if (!s.route) return { ...s, route: [onPoint ?? p], selectedId: null, panel: null };
-      const last = s.route[s.route.length - 1];
-      const next = onPoint ?? snapAxis(last, p);
-      // The last corner tapped again ends the route.
-      if (near(last, next, tolerance)) return finishRoute(s, id);
-      if (s.route.length >= MAX_ROUTE_POINTS) return s;
-      return { ...s, route: [...s.route, next] };
-    }
-  }
+/** The panel an element opens when picked — a point has none (its bar is in the editor). */
+function panelFor(it: MarkupItem): Panel {
+  return it.kind === 'dim' ? { kind: 'dim', id: it.id }
+    : it.kind === 'opening' ? { kind: 'opening', id: it.id }
+      : it.kind === 'route' ? { kind: 'route', id: it.id }
+        : it.kind === 'label' ? { kind: 'label', id: it.id, p: it.p }
+          : null;
+}
+
+/** The crosshair's button: a point of the chosen type, or the place of a new label. */
+function placeAt(s: EditorState, p: Pt, id: string): EditorState {
+  if (s.layer.items.length >= MAX_ITEMS) return s;
+  if (s.tool === 'label') return { ...s, selectedId: null, panel: { kind: 'label', id: null, p } };
+  if (s.tool !== 'point') return s;
+  const item: MarkupItem = { id, kind: 'point', p, type: s.pointType, color: s.color ?? POINT_TYPE_COLOR[s.pointType] };
+  return { ...commit(s, withItems(s.layer, [...s.layer.items, item])), selectedId: null };
+}
+
+function routeAdd(s: EditorState, p: Pt, tolerance: number): EditorState {
+  if (s.tool !== 'route') return s;
+  const onPoint = pointUnder(s.layer, p, tolerance);
+  if (!s.route) return { ...s, route: [onPoint ?? p], selectedId: null, panel: null };
+  if (s.route.length >= MAX_ROUTE_POINTS) return s;
+  const last = s.route[s.route.length - 1];
+  const next = onPoint ?? snapAxis(last, p);
+  if (near(last, next, tolerance)) return s; // the same spot twice is not a corner
+  return { ...s, route: [...s.route, next] };
 }
 
 function pointUnder(layer: MarkupLayer, p: Pt, tolerance: number): Pt | null {
@@ -171,13 +186,23 @@ function finishRoute(s: EditorState, id: string): EditorState {
   const next = commit(s, withItems(s.layer, [...s.layer.items, item]));
   // With a typed dimension on the photo the length is already estimated; without one, ask for it.
   const panel: Panel = mmPerPx(next.layer) === null ? { kind: 'route', id } : null;
-  return { ...next, route: null, selectedId: id, panel };
+  return { ...next, route: null, armed: false, selectedId: id, panel };
 }
 
 export function editorReducer(s: EditorState, a: EditorAction): EditorState {
   switch (a.type) {
     case 'tap':
       return tap(s, a.p, a.tolerance, a.id);
+    case 'placeAt':
+      return placeAt(s, a.p, a.id);
+    case 'routeAdd':
+      return routeAdd(s, a.p, a.tolerance);
+    case 'disarm':
+      return { ...s, armed: false, pending: null, route: null };
+    case 'movePending':
+      return s.pending ? { ...s, pending: a.p } : s;
+    case 'cancelPending':
+      return { ...s, pending: null, route: null };
     case 'dragStart':
       // Grabbing an item selects it (it need not have been selected first) and puts a panel away.
       return a.id
@@ -208,7 +233,7 @@ export function editorReducer(s: EditorState, a: EditorAction): EditorState {
         : commit(s, replaceItem(s.layer, a.id, (i) => ({ ...i, mm: a.mm, source } as MarkupItem)));
       // «Наступний»: the next dimension starts where this one ended — a wall measured piece by piece.
       return a.next
-        ? { ...next, panel: null, selectedId: null, tool: 'dim', pending: it.b }
+        ? { ...next, panel: null, selectedId: null, tool: 'dim', armed: true, pending: it.b }
         : { ...next, panel: null, selectedId: null };
     }
     case 'setRoute': {
@@ -238,7 +263,7 @@ export function editorReducer(s: EditorState, a: EditorAction): EditorState {
       }
       if (!text) return { ...s, panel: null };
       const item: MarkupItem = { id: a.newId, kind: 'label', p: a.p, text, color: s.color ?? 'black' };
-      return { ...commit(s, withItems(s.layer, [...s.layer.items, item])), panel: null };
+      return { ...commit(s, withItems(s.layer, [...s.layer.items, item])), panel: null, armed: false };
     }
     case 'deleteSelected':
       if (!s.selectedId) return s;
@@ -252,10 +277,11 @@ export function editorReducer(s: EditorState, a: EditorAction): EditorState {
         ? { ...commit(s, replaceItem(s.layer, s.selectedId, (i) => ({ ...i, color: a.color }))), color: a.color }
         : { ...s, color: a.color };
     case 'setTool':
-      return { ...s, tool: a.tool, pending: null, route: null, selectedId: null, panel: null };
+      // Arms the tool (one element; points / routes / labels until «Готово»).
+      return { ...s, tool: a.tool, armed: true, pending: null, route: null, selectedId: null, panel: null };
     case 'setPointType':
       // A colour picked by hand stays; otherwise each type brings its own (a socket is electrics).
-      return { ...s, pointType: a.pointType, tool: 'point', pending: null, route: null };
+      return { ...s, pointType: a.pointType, tool: 'point', armed: true, pending: null, route: null };
     case 'setRouteType':
       if (a.id) {
         return {
@@ -265,7 +291,7 @@ export function editorReducer(s: EditorState, a: EditorAction): EditorState {
         };
       }
       // A type chosen brings its colour: «Холодна» after a hand-picked yellow is blue.
-      return { ...s, routeType: a.routeType, color: null, tool: 'route', pending: null };
+      return { ...s, routeType: a.routeType, color: null, tool: 'route', armed: true, pending: null };
     case 'setUnit':
       return a.unit === s.layer.unit ? s : commit(s, { ...s.layer, unit: a.unit });
     case 'setSize':

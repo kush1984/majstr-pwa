@@ -30,6 +30,8 @@ const route = (id: string, pts: [number, number][], over: Partial<RouteItem> = {
 
 const run = (s: EditorState, ...actions: EditorAction[]) => actions.reduce(editorReducer, s);
 const tap = (x: number, y: number, id = `n${x}-${y}`): EditorAction => ({ type: 'tap', p: { x, y }, tolerance: 30, id });
+/** A route corner placed at the crosshair (redesign 2026-12-09: corners come from the button, not a tap). */
+const corner = (x: number, y: number): EditorAction => ({ type: 'routeAdd', p: { x, y }, tolerance: 30 });
 const routeTool = (l: MarkupLayer = emptyLayer(2000, 1500)) =>
   run(initialState(l, false), { type: 'setTool', tool: 'route' });
 
@@ -111,50 +113,58 @@ describe('metres per route type', () => {
 });
 
 describe('drawing a route', () => {
-  it('each tap a corner (kept level when close to it); the last corner tapped again ends it', () => {
-    let s = run(routeTool(), tap(100, 100), tap(900, 108), tap(900, 700));
+  it('each «＋» a corner (kept level when close to it); «Завершити» ends it and puts the tool down', () => {
+    let s = run(routeTool(), corner(100, 100), corner(900, 108), corner(900, 700));
     expect(s.route).toEqual([{ x: 100, y: 100 }, { x: 900, y: 100 }, { x: 900, y: 700 }]);
     expect(s.layer.items).toHaveLength(0);
-    s = run(s, tap(905, 702, 'r1'));
+    s = run(s, corner(905, 702)); // the same spot again is not a corner
+    expect(s.route).toHaveLength(3);
+    s = run(s, { type: 'finishRoute', id: 'r1' });
     expect(s.route).toBeNull();
+    expect(s.armed).toBe(false);
     expect(s.layer.items[0]).toMatchObject({ id: 'r1', kind: 'route', mm: null, source: 'manual', color: 'yellow' });
     expect((s.layer.items[0] as RouteItem).pts).toHaveLength(3);
   });
 
+  it('a tap on the photo while laying a route adds nothing', () => {
+    const s = run(routeTool(), corner(100, 100), tap(600, 600));
+    expect(s.route).toEqual([{ x: 100, y: 100 }]);
+  });
+
   it('«Завершити» ends it too; a single corner is no route', () => {
-    expect(run(routeTool(), tap(100, 100), tap(900, 400), { type: 'finishRoute', id: 'r1' }).layer.items).toHaveLength(1);
-    const one = run(routeTool(), tap(100, 100), { type: 'finishRoute', id: 'r1' });
+    expect(run(routeTool(), corner(100, 100), corner(900, 400), { type: 'finishRoute', id: 'r1' }).layer.items).toHaveLength(1);
+    const one = run(routeTool(), corner(100, 100), { type: 'finishRoute', id: 'r1' });
     expect(one.layer.items).toHaveLength(0);
     expect(one.route).toBeNull();
   });
 
-  it('a corner tapped on a socket lands ON it, and does not open the socket', () => {
+  it('a corner placed on a socket lands ON it, and does not open the socket', () => {
     const l = { ...emptyLayer(2000, 1500), items: [{ id: 's', kind: 'point' as const, p: { x: 500, y: 500 }, type: 'socket' as const, color: 'yellow' as const }] };
-    const s = run(routeTool(l), tap(100, 100), tap(515, 490));
+    const s = run(routeTool(l), corner(100, 100), corner(515, 490));
     expect(s.route?.[1]).toEqual({ x: 500, y: 500 });
     expect(s.panel).toBeNull();
-    const start = run(routeTool(l), tap(510, 510));
+    const start = run(routeTool(l), corner(510, 510));
     expect(start.route).toEqual([{ x: 500, y: 500 }]);
   });
 
   it('«↶» takes back the last corner, one at a time', () => {
-    let s = run(routeTool(), tap(100, 100), tap(900, 400));
+    let s = run(routeTool(), corner(100, 100), corner(900, 400));
     s = run(s, { type: 'undo' });
     expect(s.route).toEqual([{ x: 100, y: 100 }]);
     expect(run(s, { type: 'undo' }).route).toBeNull();
   });
 
   it('with no typed dimension the length is asked for; with one it is already on the plate', () => {
-    const asked = run(routeTool(), tap(100, 100), tap(900, 400), { type: 'finishRoute', id: 'r1' });
+    const asked = run(routeTool(), corner(100, 100), corner(900, 400), { type: 'finishRoute', id: 'r1' });
     expect(asked.panel).toEqual({ kind: 'route', id: 'r1' });
-    const scaled = run(routeTool(layer({ items: [dim('d', 500, 2500)] })), tap(100, 300), tap(900, 600), { type: 'finishRoute', id: 'r1' });
+    const scaled = run(routeTool(layer({ items: [dim('d', 500, 2500)] })), corner(100, 300), corner(900, 600), { type: 'finishRoute', id: 'r1' });
     expect(scaled.panel).toBeNull();
     expect(scaled.selectedId).toBe('r1');
   });
 
   it('the type chosen brings its colour; a route is retyped from its panel', () => {
     let s = run(routeTool(), { type: 'setColor', color: 'black' }, { type: 'setRouteType', routeType: 'drain' },
-      tap(100, 100), tap(900, 400), { type: 'finishRoute', id: 'r1' });
+      corner(100, 100), corner(900, 400), { type: 'finishRoute', id: 'r1' });
     expect(s.layer.items[0]).toMatchObject({ type: 'drain', color: 'gray' });
     s = run(s, { type: 'setRouteType', routeType: 'hot', id: 'r1' });
     expect(s.layer.items[0]).toMatchObject({ type: 'hot', color: 'red' });
@@ -169,7 +179,7 @@ describe('drawing a route', () => {
   });
 
   it('a corner of the selected route is dragged; one undo step', () => {
-    let s = run(routeTool(layer({ items: [dim('d', 500, 2500)] })), tap(100, 300), tap(900, 600), { type: 'finishRoute', id: 'r1' });
+    let s = run(routeTool(layer({ items: [dim('d', 500, 2500)] })), corner(100, 300), corner(900, 600), { type: 'finishRoute', id: 'r1' });
     s = run(s, { type: 'dragStart' }, { type: 'drag', id: 'r1', part: 1, p: { x: 950, y: 650 } }, { type: 'drag', id: 'r1', part: 1, p: { x: 1000, y: 700 } });
     expect((s.layer.items[1] as RouteItem).pts[1]).toEqual({ x: 1000, y: 700 });
     s = run(s, { type: 'undo' });
@@ -177,7 +187,7 @@ describe('drawing a route', () => {
   });
 
   it('his figure is stored as typed; the meter\'s as the meter\'s; empty = from the photo again', () => {
-    let s = run(routeTool(), tap(100, 100), tap(900, 400), { type: 'finishRoute', id: 'r1' });
+    let s = run(routeTool(), corner(100, 100), corner(900, 400), { type: 'finishRoute', id: 'r1' });
     s = run(s, { type: 'setRoute', id: 'r1', mm: 7450 });
     expect(s.layer.items[0]).toMatchObject({ mm: 7450, source: 'manual' });
     s = run(s, { type: 'setRoute', id: 'r1', mm: 7462, source: 'laser' });
@@ -187,7 +197,7 @@ describe('drawing a route', () => {
   });
 
   it('a dimension takes the meter\'s reading the same way', () => {
-    const s = run(initialState(emptyLayer(2000, 1500), false), tap(100, 100), tap(900, 100, 'd1'),
+    const s = run(initialState(emptyLayer(2000, 1500), false), { type: 'setTool', tool: 'dim' }, tap(100, 100), tap(900, 100, 'd1'),
       { type: 'setDim', id: 'd1', mm: 2451, source: 'laser' });
     expect(s.layer.items[0]).toMatchObject({ mm: 2451, source: 'laser' });
   });

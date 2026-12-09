@@ -17,6 +17,9 @@ import { formatMoney } from '@/lib/format.ts';
 import { track } from '@/lib/posthog.ts';
 import { cn } from '@/lib/cn.ts';
 import type { MarkupLayer } from './markupModel.ts';
+import { addTakenQuantities, takenQuantities } from './markupTaken.ts';
+import { handOffHighlight } from '@/features/estimate/pendingHighlight.ts';
+import { newUuid } from '@/lib/uuid.ts';
 import {
   type PhotoQuantity,
   type Suggestion,
@@ -44,9 +47,11 @@ const isOpen = (e: EstimateSummary) => e.status === 'DRAFT' || e.status === 'SEN
 const draftsFirst = (a: EstimateSummary, b: EstimateSummary) =>
   Number(a.status !== 'DRAFT') - Number(b.status !== 'DRAFT') || b.updatedAt.localeCompare(a.updatedAt);
 
-export function PhotoToEstimateSheet({ open, projectId, layer, onClose, onAdded }: {
+export function PhotoToEstimateSheet({ open, projectId, photoId, layer, onClose, onAdded }: {
   open: boolean;
   projectId: string;
+  /** What this photo already gave is remembered under it — the sheet offers only what is new. */
+  photoId?: string;
   layer: MarkupLayer;
   onClose: () => void;
   /** The lines were added (or queued) — the «Що далі» list ticks this step. */
@@ -69,7 +74,22 @@ export function PhotoToEstimateSheet({ open, projectId, layer, onClose, onAdded 
   const target = openOnes.find((e) => e.id === estimateId);
   const label = (e: EstimateSummary) => `${e.name || t('markup.toEstimate.unnamed')} · ${t(`status.estimate.${e.status}`)}`;
   const allSigned = (estimates.data ?? []).some((e) => e.status === 'SIGNED');
-  const quantities = useMemo(() => photoQuantities(layer), [layer]);
+  const kindName = (q: PhotoQuantity) =>
+    q.kind === 'point' ? t(`markup.pointTypes.${q.type}`) : t(`markup.routeTypes.${q.type}`);
+  // Only what this photo has NOT given yet (owner, 2026-12-09: «якщо додали — то вже додали, показуємо
+  // нове»): each kind less what earlier adds took; a kind fully taken is listed once, quietly, below.
+  const { quantities, alreadyTaken } = useMemo(() => {
+    const taken = photoId ? takenQuantities(photoId) : {};
+    const fresh: PhotoQuantity[] = [];
+    const done: { q: PhotoQuantity; n: number }[] = [];
+    for (const q of photoQuantities(layer)) {
+      const was = taken[q.key] ?? 0;
+      const rest = Math.round((q.qty - was) * 1000) / 1000;
+      if (was > 0 && rest <= 0) done.push({ q, n: was });
+      else fresh.push(was > 0 ? { ...q, qty: rest, taken: was } : q);
+    }
+    return { quantities: fresh, alreadyTaken: done };
+  }, [layer, photoId]);
 
   // The same caps the object screen applies before «Новий кошторис».
   const p = project.data;
@@ -84,7 +104,9 @@ export function PhotoToEstimateSheet({ open, projectId, layer, onClose, onAdded 
   return (
     <Modal open={open} onClose={onClose} title={t('markup.toEstimate.title')} size="lg">
       {quantities.length === 0 ? (
-        <p className="text-sm text-muted">{t('markup.toEstimate.nothing')}</p>
+        <p className="text-sm text-muted">
+          {alreadyTaken.length ? t('markup.toEstimate.allTaken') : t('markup.toEstimate.nothing')}
+        </p>
       ) : estimates.isPending ? (
         <p className="text-sm text-muted">{t('common.loading')}</p>
       ) : blocked ? (
@@ -123,15 +145,28 @@ export function PhotoToEstimateSheet({ open, projectId, layer, onClose, onAdded 
             projectId={projectId}
             estimateId={estimateId}
             quantities={quantities}
+            onAdded={(target, ids, qtyByKey) => {
+              if (photoId) addTakenQuantities(photoId, qtyByKey);
+              handOffHighlight(target, ids);
+            }}
             onDone={() => { onAdded?.(); onClose(); }}
           />
+          {alreadyTaken.length > 0 && (
+            <p className="mt-3 text-xs text-muted">
+              {t('markup.toEstimate.takenBefore', {
+                list: alreadyTaken.map(({ q, n }) => `${kindName(q)} ${String(n).replace('.', ',')}`).join(', '),
+              })}
+            </p>
+          )}
         </>
       )}
     </Modal>
   );
 }
 
-type Row = { on: boolean; qty: string; item: CatalogItemResponse | null; why: Suggestion['why'] | null };
+/** One kind on the photo: its quantity and the positions it becomes — any number of them (owner,
+ *  2026-12-09: a socket is «підрозетник» + «штроблення» + «розетка», not one of them). */
+type Row = { on: boolean; qty: string; items: CatalogItemResponse[]; why: Suggestion['why'] | null };
 
 const toInput = (n: number) => (n > 0 ? String(n).replace('.', ',') : '');
 const fromInput = (s: string) => {
@@ -139,11 +174,13 @@ const fromInput = (s: string) => {
   return Number.isFinite(n) && n > 0 ? Math.round(n * 1000) / 1000 : null;
 };
 
-function Lines({ projectId, estimateId, quantities, onDone }: {
+function Lines({ projectId, estimateId, quantities, onAdded, onDone }: {
   projectId: string;
   /** Null = the object has no open estimate: «Додати» creates one first. */
   estimateId: string | null;
   quantities: PhotoQuantity[];
+  /** The lines landed: the estimate, their ids (to glow there), and how much of each kind was taken. */
+  onAdded: (estimateId: string, lineIds: string[], qtyByKey: Record<string, number>) => void;
   onDone: () => void;
 }) {
   const { t } = useTranslation();
@@ -151,7 +188,9 @@ function Lines({ projectId, estimateId, quantities, onDone }: {
   const createEstimate = useCreateEstimate();
   const [edits, setEdits] = useState<Record<string, Partial<Row>>>({});
   const [picking, setPicking] = useState<PhotoQuantity | null>(null);
-  const [sending, setSending] = useState<{ estimateId: string; entries: BatchCatalogItemEntry[]; keys: Record<string, string> } | null>(null);
+  const [sending, setSending] = useState<{
+    estimateId: string; entries: BatchCatalogItemEntry[]; keys: Record<string, string>; qtyByKey: Record<string, number>;
+  } | null>(null);
 
   // The pre-filled rows follow the catalog as it loads; what he changed by hand sits on top.
   const rows = useMemo(() => {
@@ -159,7 +198,7 @@ function Lines({ projectId, estimateId, quantities, onDone }: {
     const out: Record<string, Row> = {};
     for (const q of quantities) {
       const s = catalog.data ? suggest(q, catalog.data, remembered[q.key]) : null;
-      const base: Row = { on: Boolean(s) && q.qty > 0, qty: toInput(q.qty), item: s?.item ?? null, why: s?.why ?? null };
+      const base: Row = { on: Boolean(s) && q.qty > 0, qty: toInput(q.qty), items: s ? [s.item] : [], why: s?.why ?? null };
       out[q.key] = { ...base, ...edits[q.key] };
     }
     return out;
@@ -172,15 +211,27 @@ function Lines({ projectId, estimateId, quantities, onDone }: {
   }, [quantities, catalog.data]);
 
   const edit = (key: string, patch: Partial<Row>) => setEdits((e) => ({ ...e, [key]: { ...e[key], ...patch } }));
+  /** A tap on a position adds it to the kind's list, a second tap takes it off. */
+  const toggleItem = (q: PhotoQuantity, item: CatalogItemResponse) => {
+    const r = rows[q.key];
+    const has = r.items.some((i) => i.id === item.id);
+    const items = has ? r.items.filter((i) => i.id !== item.id) : [...r.items, item];
+    edit(q.key, { items, why: null, on: items.length > 0 && (q.qty > 0 || fromInput(r.qty) !== null) });
+  };
   const ready = quantities.filter((q) => {
     const r = rows[q.key];
-    return r.on && r.item && fromInput(r.qty) !== null;
+    return r.on && r.items.length > 0 && fromInput(r.qty) !== null;
   });
+  const lineCount = ready.reduce((n, q) => n + rows[q.key].items.length, 0);
 
   const submit = async () => {
     if (!ready.length || sending || createEstimate.isPending) return;
-    const entries = ready.map((q) => ({ catalogItemId: rows[q.key].item!.id, quantity: fromInput(rows[q.key].qty)! }));
-    const keys = Object.fromEntries(ready.map((q) => [q.key, rows[q.key].item!.id]));
+    const entries = ready.flatMap((q) => rows[q.key].items.map((item) => ({
+      id: newUuid(), catalogItemId: item.id, quantity: fromInput(rows[q.key].qty)!,
+    })));
+    // The first position is the one remembered for next time (the choice store holds one per kind).
+    const keys = Object.fromEntries(ready.map((q) => [q.key, rows[q.key].items[0].id]));
+    const qtyByKey = Object.fromEntries(ready.map((q) => [q.key, fromInput(rows[q.key].qty)!]));
     let target = estimateId;
     if (!target) {
       try {
@@ -190,7 +241,7 @@ function Lines({ projectId, estimateId, quantities, onDone }: {
         return;
       }
     }
-    setSending({ estimateId: target, entries, keys });
+    setSending({ estimateId: target, entries, keys, qtyByKey });
   };
 
   if (picking) {
@@ -198,7 +249,11 @@ function Lines({ projectId, estimateId, quantities, onDone }: {
       <Picker
         quantity={picking}
         catalog={catalog.data ?? []}
-        onPick={(item) => { edit(picking.key, { item, why: null, on: true }); setPicking(null); }}
+        onPick={(item) => {
+          const r = rows[picking.key];
+          if (!r.items.some((i) => i.id === item.id)) edit(picking.key, { items: [...r.items, item], why: null, on: true });
+          setPicking(null);
+        }}
         onBack={() => setPicking(null)}
       />
     );
@@ -213,6 +268,7 @@ function Lines({ projectId, estimateId, quantities, onDone }: {
           entries={sending.entries}
           onSent={() => {
             rememberChoices(sending.keys);
+            onAdded(sending.estimateId, sending.entries.map((e) => e.id ?? ''), sending.qtyByKey);
             onDone();
           }}
           onFailed={() => setSending(null)}
@@ -243,9 +299,14 @@ function Lines({ projectId, estimateId, quantities, onDone }: {
                   className="h-11 w-20 flex-shrink-0 rounded-lg border border-border bg-surface px-2 text-right text-[16px] tabular-nums"
                 />
                 <span className="w-9 flex-shrink-0 text-sm text-muted">
-                  {r.item ? t(`units.${r.item.unit}`) : q.kind === 'point' ? t('units.PIECE') : t('units.M')}
+                  {r.items[0] ? t(`units.${r.items[0].unit}`) : q.kind === 'point' ? t('units.PIECE') : t('units.M')}
                 </span>
               </div>
+              {q.taken != null && (
+                <p className="mt-1 pl-9 text-xs text-muted">
+                  {t('markup.toEstimate.takenPart', { n: String(q.taken).replace('.', ',') })}
+                </p>
+              )}
               {(q.estimated || q.unknown > 0) && (
                 <p className="mt-1 pl-9 text-xs text-muted">
                   {q.estimated && t('markup.toEstimate.estimated')}
@@ -253,59 +314,55 @@ function Lines({ projectId, estimateId, quantities, onDone }: {
                   {q.unknown > 0 && t('markup.toEstimate.unknown', { count: q.unknown })}
                 </p>
               )}
-              {r.item && !maybe[q.key].some((m) => m.id === r.item?.id) ? (
-                // His own pick (or the remembered / best one) — the proposals stay listed under it, so
-                // trying another position never loses them (owner, 2026-12-08).
+              {/* His picks that are not among the proposals (the picker, a remembered one) — each removable. */}
+              {r.items.filter((it) => !maybe[q.key].some((m) => m.id === it.id)).map((it) => (
+                <button
+                  key={it.id}
+                  type="button"
+                  aria-pressed
+                  onClick={() => toggleItem(q, it)}
+                  className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-lg border-2 border-brand bg-brand-soft px-3 text-left text-sm"
+                >
+                  <span aria-hidden className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded border border-brand bg-brand text-white">✓</span>
+                  <span className="min-w-0 flex-1 text-primary">{it.name}</span>
+                  <span className="flex-shrink-0 tabular-nums text-muted">{formatMoney(it.defaultPrice)}</span>
+                </button>
+              ))}
+              <div className="mt-2 space-y-1.5">
+                {maybe[q.key].length > 0 && (
+                  <>
+                    <p className="text-xs font-semibold text-muted">{t('markup.toEstimate.proposedMany')}</p>
+                    {maybe[q.key].map((item) => {
+                      const picked = r.items.some((i) => i.id === item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-pressed={picked}
+                          onClick={() => toggleItem(q, item)}
+                          className={cn('flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm',
+                            picked ? 'border-2 border-brand bg-brand-soft' : 'border border-border')}
+                        >
+                          <span aria-hidden className={cn('flex h-5 w-5 flex-shrink-0 items-center justify-center rounded border',
+                            picked ? 'border-brand bg-brand text-white' : 'border-border')}>{picked ? '✓' : ''}</span>
+                          <span className="min-w-0 flex-1 text-primary">{item.name}</span>
+                          <span className="flex-shrink-0 tabular-nums text-muted">{formatMoney(item.defaultPrice)}</span>
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={() => setPicking(q)}
-                  aria-label={t('markup.toEstimate.change', { name: r.item.name })}
-                  className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-lg border-2 border-brand bg-brand-soft px-3 text-left text-sm"
+                  className="flex min-h-11 w-full items-center gap-2 rounded-lg bg-surface-sunken px-3 text-left text-sm"
                 >
-                  <span aria-hidden className="text-brand">✓</span>
-                  <span className="min-w-0 flex-1 truncate text-primary">{r.item.name}</span>
-                  <span className="flex-shrink-0 tabular-nums text-muted">{formatMoney(r.item.defaultPrice)}</span>
+                  <span className="flex-1 font-semibold text-brand">
+                    {r.items.length || maybe[q.key].length ? t('markup.toEstimate.addAnother') : t('markup.toEstimate.pick')}
+                  </span>
                   <span aria-hidden className="text-faint">›</span>
                 </button>
-              ) : null}
-              {(maybe[q.key].length > 0 || !r.item) && (
-                <div className="mt-2 space-y-1.5">
-                  {maybe[q.key].length > 0 && (
-                    <>
-                      <p className="text-xs font-semibold text-muted">
-                        {r.item ? t('markup.toEstimate.proposed') : t('markup.toEstimate.maybe')}
-                      </p>
-                      {maybe[q.key].map((item) => {
-                        const picked = r.item?.id === item.id;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            aria-pressed={picked}
-                            onClick={() => edit(q.key, { item, why: null, on: q.qty > 0 || fromInput(r.qty) !== null })}
-                            className={cn('flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm',
-                              picked ? 'border-2 border-brand bg-brand-soft' : 'border border-border')}
-                          >
-                            {picked && <span aria-hidden className="text-brand">✓</span>}
-                            <span className="min-w-0 flex-1 text-primary">{item.name}</span>
-                            <span className="flex-shrink-0 tabular-nums text-muted">{formatMoney(item.defaultPrice)}</span>
-                          </button>
-                        );
-                      })}
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setPicking(q)}
-                    className="flex min-h-11 w-full items-center gap-2 rounded-lg bg-surface-sunken px-3 text-left text-sm"
-                  >
-                    <span className="flex-1 font-semibold text-brand">
-                      {maybe[q.key].length ? t('markup.toEstimate.other') : t('markup.toEstimate.pick')}
-                    </span>
-                    <span aria-hidden className="text-faint">›</span>
-                  </button>
-                </div>
-              )}
+              </div>
               {r.why === 'byName' && <p className="mt-1 text-xs text-muted">{t('markup.toEstimate.byName')}</p>}
             </li>
           );
@@ -314,8 +371,8 @@ function Lines({ projectId, estimateId, quantities, onDone }: {
       <ModalFooter>
         <Button fullWidth onClick={() => void submit()} disabled={!ready.length} loading={busy}>
           {!ready.length ? t('markup.toEstimate.addNone')
-            : estimateId ? t('markup.toEstimate.add', { count: ready.length })
-              : t('markup.toEstimate.createAndAdd', { count: ready.length })}
+            : estimateId ? t('markup.toEstimate.add', { count: lineCount })
+              : t('markup.toEstimate.createAndAdd', { count: lineCount })}
         </Button>
       </ModalFooter>
     </>

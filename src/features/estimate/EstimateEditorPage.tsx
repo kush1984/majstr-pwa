@@ -1,6 +1,7 @@
 import {
   useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { takeHighlight } from './pendingHighlight.ts';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/Badge.tsx';
@@ -216,6 +217,11 @@ export function EstimateEditorPage() {
   // yesterday's edits must not glow on a different sheet.
   useEffect(() => {
     setTouched(new Set()); setLastTouched(new Set()); scrollTo.current = null; setZeroKept(false);
+    // Lines another screen added here (photo markup's «В кошторис») glow like his own adds.
+    const handed = takeHighlight(id);
+    if (handed.length) {
+      setTouched(new Set(handed)); setLastTouched(new Set(handed)); scrollTo.current = handed[0];
+    }
   }, [id]);
 
   // Runs on BOTH the mark and the refetch, because their order is not fixed: an offline add is in the

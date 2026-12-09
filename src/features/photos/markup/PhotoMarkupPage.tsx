@@ -332,7 +332,7 @@ export default function PhotoMarkupPage() {
           }} />
       )}
       {toEstimate && (
-        <PhotoToEstimateSheet open projectId={projectId} layer={toEstimate} onClose={() => setToEstimate(null)}
+        <PhotoToEstimateSheet open projectId={projectId} photoId={photoId} layer={toEstimate} onClose={() => setToEstimate(null)}
           onAdded={() => {
             markTaken(photoId, 'estimate', toEstimate);
             setStepsDone((d) => ({ ...d, estimate: true }));

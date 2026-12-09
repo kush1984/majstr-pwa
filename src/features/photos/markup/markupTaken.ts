@@ -47,6 +47,36 @@ export function markTaken(photoId: string, step: TakenStep, layer: MarkupLayer):
   }
 }
 
+const QTY_KEY = 'majstr.markupTakenQty.v1';
+
+/**
+ * How much of each kind this photo already put into an estimate (owner, 2026-12-09: «для чого воно знову
+ * показує вже ті позиції, що додавали — показуємо нове»). The next «В кошторис» offers only the rest.
+ */
+export function takenQuantities(photoId: string): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(QTY_KEY);
+    const all: unknown = raw ? JSON.parse(raw) : {};
+    const mine = typeof all === 'object' && all !== null ? (all as Record<string, Record<string, number>>)[photoId] : undefined;
+    return mine ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export function addTakenQuantities(photoId: string, added: Record<string, number>): void {
+  try {
+    const raw = localStorage.getItem(QTY_KEY);
+    const all = (raw ? JSON.parse(raw) : {}) as Record<string, Record<string, number>>;
+    const mine = { ...all[photoId] };
+    for (const [k, v] of Object.entries(added)) mine[k] = Math.round(((mine[k] ?? 0) + v) * 1000) / 1000;
+    all[photoId] = mine;
+    localStorage.setItem(QTY_KEY, JSON.stringify(all));
+  } catch {
+    // Private mode / blocked storage: the sheet offers everything again.
+  }
+}
+
 /** Which steps this photo ever gave, whatever it holds now — the photo tile's «✅» badge. */
 export function takenSteps(photoId: string): TakenStep[] {
   const t = readAll()[photoId] ?? {};
