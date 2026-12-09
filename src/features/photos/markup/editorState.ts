@@ -61,7 +61,7 @@ export interface EditorState {
 
 export type EditorAction =
   | { type: 'tap'; p: Pt; tolerance: number; id: string }
-  | { type: 'dragStart' }
+  | { type: 'dragStart'; id?: string }
   | { type: 'drag'; id: string; part: DragPart; p: Pt }
   /** `source` = 'laser' when the electronic tape sent it (see markupModel); the keypad omits it. */
   | { type: 'setDim'; id: string; mm: number | null; next?: boolean; source?: ValueSource }
@@ -179,7 +179,10 @@ export function editorReducer(s: EditorState, a: EditorAction): EditorState {
     case 'tap':
       return tap(s, a.p, a.tolerance, a.id);
     case 'dragStart':
-      return { ...s, past: [...s.past, s.layer].slice(-HISTORY) };
+      // Grabbing an item selects it (it need not have been selected first) and puts a panel away.
+      return a.id
+        ? { ...s, past: [...s.past, s.layer].slice(-HISTORY), selectedId: a.id, panel: null }
+        : { ...s, past: [...s.past, s.layer].slice(-HISTORY) };
     case 'drag':
       // Already committed at dragStart: moving an end is ONE undo step, not one per frame.
       return {

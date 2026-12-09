@@ -386,8 +386,16 @@ function onSegmentInterior(p: Pt, a: Pt, b: Pt, tolerance: number): boolean {
   return dist(p, { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) }) <= tolerance;
 }
 
+/** How far `p` is from a segment's interior, or Infinity off it — the same window as onSegmentInterior. */
+function interiorDistance(p: Pt, a: Pt, b: Pt, tolerance: number): number {
+  if (!onSegmentInterior(p, a, b, tolerance)) return Infinity;
+  const len = dist(a, b);
+  const t = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (len * len);
+  return dist(p, { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) });
+}
+
 /**
- * Ends of the SELECTED element win (they are what the master drags), then the topmost element whose
+ * Ends of the SELECTED element win (they are what the master drags), then the NEAREST element whose
  * NUMBER (or mark) is under the finger. Only the number, not the whole line: a new dimension is often
  * started right at the end of the last one («ланцюжок»), and a tap there must place, not select.
  * `tolerance` is in photo pixels — the caller converts a finger's width at the current zoom.
@@ -405,17 +413,50 @@ export function hitTest(layer: MarkupLayer, p: Pt, tolerance: number, selectedId
       if (dist(p, sel.b) <= tolerance) return { id: sel.id, part: 'b' };
     }
   }
+  // The NEAREST element under the finger, not the topmost (owner's phone check, 2026-12-09: a tap on a
+  // socket picked the dimension below it — at full view a finger covers a lot of photo). Each reach is
+  // measured against its own window, so a label's or a number's larger target still counts.
+  let best: { id: string; d: number } | null = null;
+  const consider = (id: string, d: number, reach: number) => {
+    if (d > reach) return;
+    const score = d / reach;
+    if (!best || score < best.d) best = { id, d: score };
+  };
   for (let i = layer.items.length - 1; i >= 0; i--) {
     const it = layer.items[i];
     if (it.kind === 'point' || it.kind === 'label') {
-      if (dist(p, it.p) <= tolerance * (it.kind === 'label' ? 2 : 1)) return { id: it.id, part: 'body' };
+      consider(it.id, dist(p, it.p), tolerance * (it.kind === 'label' ? 2 : 1));
     } else if (it.kind === 'route') {
-      if (dist(p, pathMiddle(it.pts).p) <= tolerance * 1.6) return { id: it.id, part: 'body' };
-      for (let k = 1; k < it.pts.length; k++) {
-        if (onSegmentInterior(p, it.pts[k - 1], it.pts[k], tolerance)) return { id: it.id, part: 'body' };
-      }
-    } else if (dist(p, mid(it.a, it.b)) <= tolerance * 1.6 || onSegmentInterior(p, it.a, it.b, tolerance)) {
-      return { id: it.id, part: 'body' };
+      consider(it.id, dist(p, pathMiddle(it.pts).p), tolerance * 1.6);
+      for (let k = 1; k < it.pts.length; k++) consider(it.id, interiorDistance(p, it.pts[k - 1], it.pts[k], tolerance), tolerance);
+    } else {
+      consider(it.id, dist(p, mid(it.a, it.b)), tolerance * 1.6);
+      consider(it.id, interiorDistance(p, it.a, it.b, tolerance), tolerance);
+    }
+  }
+  const found = best as { id: string; d: number } | null;
+  return found ? { id: found.id, part: 'body' } : null;
+}
+
+/**
+ * What a finger pressed down on can GRAB and drag — a point, a label, an end of a dimension or an
+ * opening, a corner of a route — selected or not (owner, 2026-12-09: «не можна затиснути точку чи лінію
+ * і перенести її, воно просто нову точку ставить»). The selected item wins a tie; otherwise the topmost.
+ * A line's middle is not a handle: it is where a tap opens the number.
+ */
+export function grabTest(layer: MarkupLayer, p: Pt, tolerance: number, selectedId?: string | null): Hit | null {
+  const sel = hitTest(layer, p, tolerance, selectedId);
+  if (sel && sel.part !== 'body') return sel;
+  for (let i = layer.items.length - 1; i >= 0; i--) {
+    const it = layer.items[i];
+    if (it.kind === 'point' || it.kind === 'label') {
+      if (dist(p, it.p) <= tolerance) return { id: it.id, part: 'p' };
+    } else if (it.kind === 'route') {
+      const k = it.pts.findIndex((q) => dist(p, q) <= tolerance);
+      if (k >= 0) return { id: it.id, part: k };
+    } else {
+      if (dist(p, it.a) <= tolerance) return { id: it.id, part: 'a' };
+      if (dist(p, it.b) <= tolerance) return { id: it.id, part: 'b' };
     }
   }
   return null;

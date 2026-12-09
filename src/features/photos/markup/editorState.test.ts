@@ -136,3 +136,16 @@ describe('colour, delete, undo, hidden works', () => {
     expect(run(fresh(), { type: 'setSize', size: 'm' })).toEqual(fresh());
   });
 });
+
+describe('press and drag an item that is not selected (owner, 2026-12-09)', () => {
+  it('grabbing an end selects the line, puts the panel away and moves as ONE undo step', () => {
+    let s = run(fresh(), tap(100, 100), tap(900, 100, 'd1'), { type: 'panel', panel: null }, { type: 'setTool', tool: 'point' });
+    s = { ...s, selectedId: null };
+    s = run(s, { type: 'dragStart', id: 'd1' }, { type: 'drag', id: 'd1', part: 'b', p: { x: 1200, y: 140 } });
+    expect(s.selectedId).toBe('d1');
+    expect(s.panel).toBeNull();
+    expect(s.layer.items[0]).toMatchObject({ b: { x: 1200, y: 100 } });
+    s = run(s, { type: 'undo' });
+    expect(s.layer.items[0]).toMatchObject({ b: { x: 900, y: 100 } });
+  });
+});

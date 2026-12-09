@@ -22,13 +22,14 @@ import {
   pointCounts,
   routeLength,
 } from './markupModel.ts';
-import { COLOR_HEX, type SceneLabels, type Stamp, buildScene, canvasMeasure, drawScene, footerHeight, hitTest } from './markupScene.ts';
+import { COLOR_HEX, type SceneLabels, type Stamp, buildScene, canvasMeasure, drawScene, footerHeight, grabTest } from './markupScene.ts';
 import { MarkupKeypad } from './MarkupKeypad.tsx';
 import { keepRouteType } from './routePrefs.ts';
 
 /**
  * The full-screen markup editor (photo-markup, step 1). One canvas, the photo and its layer drawn in
- * PHOTO pixels under a view transform; one finger draws, two fingers move and zoom.
+ * PHOTO pixels under a view transform. One finger: a tap places, a press on a point or a line's end
+ * drags it, a swipe moves the photo, a hold places precisely with the loupe; two fingers zoom.
  *
  * <p>Everything a master does mid-photo happens in a short panel at the bottom — never a dialog over
  * the picture: the keypad leaves the photo visible above it, so he types the number while looking at
@@ -40,11 +41,18 @@ import { keepRouteType } from './routePrefs.ts';
 const FINGER_PX = 28;
 const LOUPE_PX = 132;
 const LOUPE_ZOOM = 2.5;
+/** A finger that moved less than this is still a tap (css px). */
+const SLOP_PX = 8;
+/** Held this still this long, the press places precisely under the loupe instead of moving the photo. */
+const HOLD_MS = 300;
 
 type View = { scale: number; tx: number; ty: number };
 type Gesture =
   | null
+  // Down, not yet decided: a tap (place / select), a drag of `grab`, a swipe (pan) or a hold (place).
+  | { kind: 'press'; pointerId: number; start: Pt; at: number; grab: { id: string; part: DragPart } | null }
   | { kind: 'place'; pointerId: number }
+  | { kind: 'pan'; pointerId: number; start: Pt; view0: View }
   | { kind: 'drag'; pointerId: number; id: string; part: DragPart }
   | { kind: 'pinch'; d0: number; mid0: Pt; view0: View };
 
@@ -124,6 +132,8 @@ export function PhotoMarkupEditor({
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [hover, setHover] = useState<{ photo: Pt; screen: Pt } | null>(null);
   const [frame, setFrame] = useState(0); // bumps a redraw when only the view moved
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const [overlayH, setOverlayH] = useState(0);
 
   // The photo AND the band under it (legend, stamp) fit the screen — the band is part of the picture.
   const bandRef = useRef(0);
@@ -268,6 +278,50 @@ export function PhotoMarkupEditor({
   const pointers = useRef(new Map<number, Pt>());
   const gesture = useRef<Gesture>(null);
 
+  // How much of the canvas the bottom overlay covers right now.
+  useEffect(() => {
+    const el = overlayRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setOverlayH(el.getBoundingClientRect().height));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  /**
+   * The item a panel is open for stays in sight above that panel — the number is typed while looking
+   * at its line (the ImageMeter way). Moved only when it is hidden, and put back when the panel closes
+   * if the master has not moved the photo since.
+   */
+  const shiftedRef = useRef<{ before: View; after: View } | null>(null);
+  const panelItemId = state.panel && 'id' in state.panel ? state.panel.id : null;
+  useEffect(() => {
+    const v = viewRef.current;
+    if (!panelItemId) {
+      const sh = shiftedRef.current;
+      shiftedRef.current = null;
+      if (sh && v.tx === sh.after.tx && v.ty === sh.after.ty && v.scale === sh.after.scale) {
+        viewRef.current = sh.before;
+        setFrame((f) => f + 1);
+      }
+      return;
+    }
+    const it = stateRef.current.layer.items.find((i) => i.id === panelItemId);
+    if (!it || size.h === 0) return;
+    const ys = it.kind === 'point' || it.kind === 'label' ? [it.p.y]
+      : it.kind === 'route' ? it.pts.map((q) => q.y) : [it.a.y, it.b.y];
+    const bottom = Math.max(...ys) * v.scale + v.ty;
+    const top = Math.min(...ys) * v.scale + v.ty;
+    const limit = size.h - overlayH - 24;
+    if (bottom <= limit) return;
+    // Up by what is hidden, never so far that its top leaves the screen.
+    const dy = Math.max(limit - bottom, 24 - top);
+    if (dy >= 0) return;
+    const before = shiftedRef.current?.before ?? { ...v };
+    viewRef.current = { ...v, ty: v.ty + dy };
+    shiftedRef.current = { before, after: viewRef.current };
+    setFrame((f) => f + 1);
+  }, [panelItemId, overlayH, size.h]);
+
   const local = (e: { clientX: number; clientY: number }): Pt => {
     const r = canvasRef.current?.getBoundingClientRect();
     return { x: e.clientX - (r?.left ?? 0), y: e.clientY - (r?.top ?? 0) };
@@ -302,13 +356,13 @@ export function PhotoMarkupEditor({
     const screen = local(e);
     const photo = toPhoto(screen);
     const s = stateRef.current;
-    const hit = s.selectedId ? hitTest(s.layer, photo, tolerance(), s.selectedId) : null;
-    if (hit && hit.id === s.selectedId && hit.part !== 'body') {
-      dispatch({ type: 'dragStart' });
-      gesture.current = { kind: 'drag', pointerId: e.pointerId, id: hit.id, part: hit.part };
-    } else {
-      gesture.current = { kind: 'place', pointerId: e.pointerId };
-    }
+    // A tool halfway (a dimension's first end, a route's corners) takes every tap; nothing is grabbed.
+    const grab = s.pending || s.route ? null : grabTest(s.layer, photo, tolerance(), s.selectedId);
+    gesture.current = {
+      kind: 'press', pointerId: e.pointerId, start: screen, at: e.timeStamp,
+      grab: grab && grab.part !== 'body' ? { id: grab.id, part: grab.part } : null,
+    };
+    // The loupe shows where a tap lands; a swipe takes it away again.
     setHover({ photo, screen });
   };
 
@@ -338,8 +392,34 @@ export function PhotoMarkupEditor({
     }
     if (e.pointerId !== g.pointerId) return;
     const screen = local(e);
+    if (g.kind === 'press') {
+      const moved = Math.hypot(screen.x - g.start.x, screen.y - g.start.y) > SLOP_PX;
+      if (!moved) return;
+      if (g.grab) {
+        // Pressed on a point / an end / a corner and moved: it follows the finger. One undo step.
+        dispatch({ type: 'dragStart', id: g.grab.id });
+        gesture.current = { kind: 'drag', pointerId: g.pointerId, id: g.grab.id, part: g.grab.part };
+      } else if (e.timeStamp - g.at >= HOLD_MS) {
+        // Held still first: a precise placement under the loupe, as before.
+        gesture.current = { kind: 'place', pointerId: g.pointerId };
+      } else {
+        // A swipe moves the photo — it never draws.
+        gesture.current = { kind: 'pan', pointerId: g.pointerId, start: g.start, view0: { ...viewRef.current } };
+        setHover(null);
+        return;
+      }
+    }
+    const cur = gesture.current;
+    if (!cur) return;
+    if (cur.kind === 'pan') {
+      const v0 = cur.view0;
+      viewRef.current = { scale: v0.scale, tx: v0.tx + screen.x - cur.start.x, ty: v0.ty + screen.y - cur.start.y };
+      zoomedRef.current = true;
+      setFrame((f) => f + 1);
+      return;
+    }
     const photo = toPhoto(screen);
-    if (g.kind === 'drag') dispatch({ type: 'drag', id: g.id, part: g.part, p: photo });
+    if (cur.kind === 'drag') dispatch({ type: 'drag', id: cur.id, part: cur.part, p: photo });
     setHover({ photo, screen });
   };
 
@@ -352,7 +432,8 @@ export function PhotoMarkupEditor({
       return;
     }
     if (g && e.pointerId === g.pointerId && had === 1) {
-      if (g.kind === 'place' && e.type === 'pointerup') {
+      // A tap (never left the slop) or a held placement lands; a drag or a swipe placed nothing.
+      if ((g.kind === 'place' || g.kind === 'press') && e.type === 'pointerup') {
         const photo = toPhoto(local(e));
         const before = stateRef.current;
         dispatch({ type: 'tap', p: photo, tolerance: tolerance(), id: newUuid() });
@@ -470,75 +551,80 @@ export function PhotoMarkupEditor({
               🔒 {t('markup.hiddenBadge')}
             </span>
           )}
-        </div>
-
-        {/* A picked element with no panel of its own (a point): say so, and offer delete / let go —
-            the next tap elsewhere would otherwise draw, not deselect. */}
-        {selected && !state.panel && !readOnly && (
-          <div className="flex items-center gap-2 px-2 py-2">
-            <span className="min-w-0 flex-1 truncate text-[13px] text-white/80">{t('markup.selectedHint')}</span>
-            <button type="button" onClick={() => dispatch({ type: 'deleteSelected' })}
-              className="flex h-11 items-center gap-1 rounded-xl bg-white/10 px-3 text-sm font-semibold text-[#fca5a5]">
-              🗑 {t('markup.deleteThis')}
-            </button>
-            <button type="button" onClick={() => dispatch({ type: 'setTool', tool: state.tool })}
-              className="h-11 rounded-xl bg-white/10 px-3 text-sm font-semibold text-white">
-              {t('markup.deselect')}
-            </button>
-          </div>
-        )}
-        {/* The point tool's type row: the chosen type sticks; the count is live. */}
-        {state.tool === 'point' && !state.panel && !readOnly && (
-          <div className="flex gap-2 overflow-x-auto px-2 py-2 scrollbar-none">
-            {POINT_TYPES.map((pt: PointType) => (
-              <button key={pt} type="button" aria-pressed={state.pointType === pt}
-                onClick={() => dispatch({ type: 'setPointType', pointType: pt })}
-                className={cn('flex min-h-11 flex-shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold',
-                  state.pointType === pt ? 'border-brand bg-brand text-white' : 'border-white/25 text-white/90')}>
-                {t(`markup.pointTypes.${pt}`)}
-                {(counts.get(pt) ?? 0) > 0 && <span className="rounded-full bg-black/30 px-1.5 text-xs">{counts.get(pt)}</span>}
+          {/* Everything that opens at the bottom lies OVER the photo instead of shrinking it (owner,
+              2026-12-09: the photo jumped when an item was picked, because the canvas got shorter and
+              re-fitted). An item being edited is moved into sight above it (keepVisible). */}
+          <div ref={overlayRef} className="absolute inset-x-0 bottom-0 z-10">
+          {/* A picked element with no panel of its own (a point): say so, and offer delete / let go —
+              the next tap elsewhere would otherwise draw, not deselect. */}
+          {selected && !state.panel && !readOnly && (
+            <div className="flex items-center gap-2 bg-[#0b0f14]/90 px-2 py-2">
+              <span className="min-w-0 flex-1 truncate text-[13px] text-white/80">{t('markup.selectedHint')}</span>
+              <button type="button" onClick={() => dispatch({ type: 'deleteSelected' })}
+                className="flex h-11 items-center gap-1 rounded-xl bg-white/10 px-3 text-sm font-semibold text-[#fca5a5]">
+                🗑 {t('markup.deleteThis')}
               </button>
-            ))}
-          </div>
-        )}
-
-        {/* The route tool's row: what runs there (its colour follows), and «Завершити» once it has two
-            corners — outside the scrolling chips, so it is never scrolled away. */}
-        {state.tool === 'route' && !state.panel && !readOnly && (
-          <div className="flex items-center gap-2 py-2 pl-2">
-            <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto scrollbar-none">
-              {ROUTE_TYPES.map((rt) => (
-                <button key={rt} type="button" aria-pressed={state.routeType === rt}
-                  onClick={() => dispatch({ type: 'setRouteType', routeType: rt })}
+              <button type="button" onClick={() => dispatch({ type: 'setTool', tool: state.tool })}
+                className="h-11 rounded-xl bg-white/10 px-3 text-sm font-semibold text-white">
+                {t('markup.deselect')}
+              </button>
+            </div>
+          )}
+          {/* The point tool's type row: the chosen type sticks; the count is live. */}
+          {state.tool === 'point' && !state.panel && !readOnly && (
+            <div className="flex gap-2 overflow-x-auto bg-[#0b0f14]/90 px-2 py-2 scrollbar-none">
+              {POINT_TYPES.map((pt: PointType) => (
+                <button key={pt} type="button" aria-pressed={state.pointType === pt}
+                  onClick={() => dispatch({ type: 'setPointType', pointType: pt })}
                   className={cn('flex min-h-11 flex-shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold',
-                    state.routeType === rt ? 'border-brand bg-brand text-white' : 'border-white/25 text-white/90')}>
-                  <span aria-hidden className="h-3 w-3 rounded-full" style={{ background: COLOR_HEX[ROUTE_TYPE_COLOR[rt]] }} />
-                  {t(`markup.routeChips.${rt}`)}
+                    state.pointType === pt ? 'border-brand bg-brand text-white' : 'border-white/25 text-white/90')}>
+                  {t(`markup.pointTypes.${pt}`)}
+                  {(counts.get(pt) ?? 0) > 0 && <span className="rounded-full bg-black/30 px-1.5 text-xs">{counts.get(pt)}</span>}
                 </button>
               ))}
             </div>
-            {state.route && state.route.length >= 2 && (
-              <button type="button" onClick={() => dispatch({ type: 'finishRoute', id: newUuid() })}
-                className="mr-2 flex min-h-11 flex-shrink-0 items-center rounded-full bg-white px-4 text-sm font-bold text-[#0b0f14]">
-                ✓ {t('markup.route.finish')}
-              </button>
-            )}
-          </div>
-        )}
+          )}
 
-        {state.panel && !readOnly && (
-          <MarkupPanel
-            state={state}
-            selected={selected}
-            shared={shared}
-            dispatch={dispatch}
-            onToggleShare={onToggleShare}
-            onRemoveAll={onRemoveAll}
-            onFeedback={onFeedback}
-            onToEstimate={onToEstimate}
-            onToMeasurements={onToMeasurements}
-          />
-        )}
+          {/* The route tool's row: what runs there (its colour follows), and «Завершити» once it has two
+              corners — outside the scrolling chips, so it is never scrolled away. */}
+          {state.tool === 'route' && !state.panel && !readOnly && (
+            <div className="flex items-center gap-2 bg-[#0b0f14]/90 py-2 pl-2">
+              <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto scrollbar-none">
+                {ROUTE_TYPES.map((rt) => (
+                  <button key={rt} type="button" aria-pressed={state.routeType === rt}
+                    onClick={() => dispatch({ type: 'setRouteType', routeType: rt })}
+                    className={cn('flex min-h-11 flex-shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold',
+                      state.routeType === rt ? 'border-brand bg-brand text-white' : 'border-white/25 text-white/90')}>
+                    <span aria-hidden className="h-3 w-3 rounded-full" style={{ background: COLOR_HEX[ROUTE_TYPE_COLOR[rt]] }} />
+                    {t(`markup.routeChips.${rt}`)}
+                  </button>
+                ))}
+              </div>
+              {state.route && state.route.length >= 2 && (
+                <button type="button" onClick={() => dispatch({ type: 'finishRoute', id: newUuid() })}
+                  className="mr-2 flex min-h-11 flex-shrink-0 items-center rounded-full bg-white px-4 text-sm font-bold text-[#0b0f14]">
+                  ✓ {t('markup.route.finish')}
+                </button>
+              )}
+            </div>
+          )}
+
+          {state.panel && !readOnly && (
+            <MarkupPanel
+              state={state}
+              selected={selected}
+              shared={shared}
+              dispatch={dispatch}
+              onToggleShare={onToggleShare}
+              onRemoveAll={onRemoveAll}
+              onFeedback={onFeedback}
+              onToEstimate={onToEstimate}
+              onToMeasurements={onToMeasurements}
+            />
+          )}
+          </div>
+        </div>
+
       </div>
 
       {/* The four big buttons: bottom in portrait, the right edge in landscape (where the thumb is). */}
@@ -801,18 +887,17 @@ function DimensionEntry({ initial, unit, onUnit, onCommit }: {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2">
-        <output className="min-h-12 flex-1 rounded-xl bg-black/40 px-3 py-2 text-right font-mono text-3xl font-bold tabular-nums" aria-live="polite">
+        <output className="min-h-11 flex-1 rounded-xl bg-black/40 px-3 py-1 text-right font-mono text-2xl font-bold tabular-nums" aria-live="polite">
           {draft || '0'}
         </output>
         <UnitSwitch unit={unit} onUnit={onUnit} />
       </div>
-      <MarkupKeypad value={draft} fresh={fresh} onChange={(s) => { setFresh(false); setDraft(s); }} />
-      <div className="grid grid-cols-2 gap-2">
+      <MarkupKeypad value={draft} fresh={fresh} onChange={(s) => { setFresh(false); setDraft(s); }} aside={<>
         <button type="button" onClick={() => onCommit(draft, true)}
-          className="min-h-14 rounded-xl bg-white/10 text-base font-bold">{t('markup.keypad.next')} →</button>
+          className="flex-1 rounded-xl bg-white/10 text-sm font-bold">{t('markup.keypad.next')} →</button>
         <button type="button" onClick={() => onCommit(draft, false)}
-          className="min-h-14 rounded-xl bg-brand text-base font-bold text-white">{t('markup.keypad.done')}</button>
-      </div>
+          className="flex-[2] rounded-xl bg-brand text-base font-bold text-white">{t('markup.keypad.done')}</button>
+      </>} />
     </div>
   );
 }
@@ -839,20 +924,19 @@ function RouteEntry({ initial, unit, typed, estimate, onUnit, onCommit }: {
         {estimate ? t('markup.route.estimate', { value: estimate }) : t('markup.route.noScale')}
       </p>
       <div className="flex items-center gap-2">
-        <output className="min-h-12 flex-1 rounded-xl bg-black/40 px-3 py-2 text-right font-mono text-3xl font-bold tabular-nums" aria-live="polite">
+        <output className="min-h-11 flex-1 rounded-xl bg-black/40 px-3 py-1 text-right font-mono text-2xl font-bold tabular-nums" aria-live="polite">
           {draft || (estimate ? `≈ ${estimate}` : '0')}
         </output>
         <UnitSwitch unit={unit} onUnit={onUnit} />
       </div>
-      <MarkupKeypad value={draft} fresh={fresh} onChange={(s) => { setFresh(false); setDraft(s); }} />
-      <div className={cn('grid gap-2', typed && estimate ? 'grid-cols-2' : 'grid-cols-1')}>
+      <MarkupKeypad value={draft} fresh={fresh} onChange={(s) => { setFresh(false); setDraft(s); }} aside={<>
         {typed && estimate && (
           <button type="button" onClick={() => onCommit('')}
-            className="min-h-14 rounded-xl bg-white/10 text-base font-bold">{t('markup.route.fromPhoto')}</button>
+            className="flex-1 rounded-xl bg-white/10 px-1 text-xs font-bold leading-tight">{t('markup.route.fromPhoto')}</button>
         )}
         <button type="button" onClick={() => onCommit(draft)}
-          className="min-h-14 rounded-xl bg-brand text-base font-bold text-white">{t('markup.keypad.done')}</button>
-      </div>
+          className="flex-[2] rounded-xl bg-brand text-base font-bold text-white">{t('markup.keypad.done')}</button>
+      </>} />
     </div>
   );
 }
@@ -878,21 +962,20 @@ function OpeningEntry({ initial, unit, onUnit, onCommit }: {
       <div className="flex items-stretch gap-2">
         {order.map((f) => (
           <button key={f} type="button" aria-pressed={field === f} onClick={() => choose(f)}
-            className={cn('flex min-h-14 flex-1 flex-col items-start justify-center rounded-xl px-2 text-left',
+            className={cn('flex min-h-12 flex-1 flex-col items-start justify-center rounded-xl px-2 text-left',
               field === f ? 'bg-black/50 ring-2 ring-brand' : 'bg-black/30')}>
             <span className="text-[11px] font-semibold uppercase text-white/60">{names[f]}</span>
             <span className="font-mono text-xl font-bold tabular-nums">{v[f] || (f === 'n' ? '1' : '—')}</span>
           </button>
         ))}
+        <UnitSwitch unit={unit} onUnit={onUnit} />
       </div>
-      <div className="flex justify-end"><UnitSwitch unit={unit} onUnit={onUnit} /></div>
-      <MarkupKeypad value={v[field]} fresh={fresh} onChange={(s) => { setFresh(false); setV({ ...v, [field]: field === 'n' ? s.replace(/[^\d]/g, '') : s }); }} integer={field === 'n'} />
-      <div className="grid grid-cols-2 gap-2">
+      <MarkupKeypad value={v[field]} fresh={fresh} onChange={(s) => { setFresh(false); setV({ ...v, [field]: field === 'n' ? s.replace(/[^\d]/g, '') : s }); }} integer={field === 'n'} aside={<>
         <button type="button" disabled={last} onClick={() => choose(order[order.indexOf(field) + 1])}
-          className="min-h-14 rounded-xl bg-white/10 text-base font-bold disabled:opacity-40">{t('markup.keypad.next')} →</button>
+          className="flex-1 rounded-xl bg-white/10 text-sm font-bold disabled:opacity-40">{t('markup.keypad.next')} →</button>
         <button type="button" onClick={() => onCommit(v)}
-          className="min-h-14 rounded-xl bg-brand text-base font-bold text-white">{t('markup.keypad.done')}</button>
-      </div>
+          className="flex-[2] rounded-xl bg-brand text-base font-bold text-white">{t('markup.keypad.done')}</button>
+      </>} />
     </div>
   );
 }
