@@ -36,6 +36,8 @@ const BASE_FILTERS: { value: Filter; labelKey: string }[] = [
   { value: 'ASSESSMENT', labelKey: 'projects.filterAssessment' },
   { value: 'PENDING_SIGNATURE', labelKey: 'projects.filterPending' },
   { value: 'IN_PROGRESS', labelKey: 'projects.filterInProgress' },
+  // Work closed, money still owed (V238) — live, not archived: it is what the master chases.
+  { value: 'AWAITING_PAYMENT', labelKey: 'projects.filterAwaitingPayment' },
 ];
 
 /** The archived chips appear only once the master opts to show archived objects. */
@@ -59,7 +61,7 @@ export function ProjectsPage() {
   const raw = params.get('stage');
   const filter: Filter =
     raw === 'ASSESSMENT' || raw === 'PENDING_SIGNATURE' || raw === 'IN_PROGRESS'
-    || raw === 'COMPLETED' || raw === 'CANCELLED'
+    || raw === 'AWAITING_PAYMENT' || raw === 'COMPLETED' || raw === 'CANCELLED'
       ? raw : 'ALL';
 
   // Terminal (completed/cancelled) objects are hidden by default; the FAB reveals them. Persisted so
@@ -89,7 +91,9 @@ export function ProjectsPage() {
   // outlive the objects they belong to. `showArchived` itself is left alone — the preference still
   // applies the moment a new object is closed out.
   const archivedVisible = showArchived && hasArchived;
-  const filters = archivedVisible ? [...BASE_FILTERS, ...ARCHIVED_FILTERS] : BASE_FILTERS;
+  const base = BASE_FILTERS.filter((f) => f.value !== 'AWAITING_PAYMENT'
+    || filter === 'AWAITING_PAYMENT' || all.some((p) => p.stage === 'AWAITING_PAYMENT'));
+  const filters = archivedVisible ? [...base, ...ARCHIVED_FILTERS] : base;
 
   // FREE caps the number of objects EVER created (lifetime `projectsUsed`, not the live count) so a
   // delete can't slip past it — the backend enforces the same. Block "new object" preemptively.
@@ -103,6 +107,7 @@ export function ProjectsPage() {
       ASSESSMENT: all.filter((p) => p.stage === 'ASSESSMENT').length,
       PENDING_SIGNATURE: all.filter((p) => p.stage === 'PENDING_SIGNATURE').length,
       IN_PROGRESS: all.filter((p) => p.stage === 'IN_PROGRESS').length,
+      AWAITING_PAYMENT: all.filter((p) => p.stage === 'AWAITING_PAYMENT').length,
       COMPLETED: all.filter((p) => p.stage === 'COMPLETED').length,
       CANCELLED: all.filter((p) => p.stage === 'CANCELLED').length,
     }),

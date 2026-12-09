@@ -73,3 +73,16 @@ describe('ProjectCard — the badge shows the ONE derived stage (object-status-u
     expect(screen.getByText('Хата')).toBeTruthy();
   });
 });
+
+describe('ProjectCard — «Очікує оплату» (V238)', () => {
+  it('says the stage and how much the client still owes, right on the card', () => {
+    renderCard(project({ status: 'AWAITING_PAYMENT', stage: 'AWAITING_PAYMENT', clientOwes: 12500 }));
+    expect(screen.getByText('Очікує оплату')).toBeTruthy();
+    expect(screen.getByTestId('client-owes').textContent?.replace(/\s+/g, ' ')).toMatch(/Клієнт винен 12 500/);
+  });
+
+  it('no debt line on any other stage', () => {
+    renderCard(project({ stage: 'COMPLETED', clientOwes: null }));
+    expect(screen.queryByTestId('client-owes')).toBeNull();
+  });
+});

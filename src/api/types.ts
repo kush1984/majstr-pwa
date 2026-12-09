@@ -297,7 +297,9 @@ export type ProjectStatus =
   | 'ESTIMATING'
   | 'IN_PROGRESS'
   | 'COMPLETED'
-  | 'CANCELLED';
+  | 'CANCELLED'
+  /** Work closed, money still owed (V238) — completes by itself on the clearing payment. */
+  | 'AWAITING_PAYMENT';
 
 /**
  * The ONE object-status vocabulary the UI shows (object-status-unification) — derived
@@ -310,7 +312,8 @@ export type ObjectStage =
   | 'PENDING_SIGNATURE'
   | 'IN_PROGRESS'
   | 'COMPLETED'
-  | 'CANCELLED';
+  | 'CANCELLED'
+  | 'AWAITING_PAYMENT';
 
 export type EstimateStatus = 'DRAFT' | 'SENT' | 'SIGNED' | 'REJECTED';
 
@@ -431,6 +434,8 @@ export interface ProjectResponse {
   readOnly?: boolean;
   /** Estimates ever made on this object, deleted ones included — what the FREE cap counts. */
   estimatesCreated?: number;
+  /** What the client still owes (V238) — only on an object «Очікує оплату». */
+  clientOwes?: number | null;
 }
 
 /** Mirrors PortalSummaryRequest (V202). */

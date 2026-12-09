@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { actsApi } from '@/api/acts.ts';
+import { projectsApi } from '@/api/projects.ts';
 import { toAppError } from '@/api/errors.ts';
 import type { EstimateManualCloseLine, EstimateManualCloseResponse } from '@/api/types.ts';
 import { Button } from '@/components/Button.tsx';
@@ -221,7 +222,10 @@ export function ManualClosePage() {
           setProjectStatus.mutate({ id: pid, status: 'COMPLETED' }, {
             onSuccess: () => {
               void qc.invalidateQueries({ queryKey: PROJECTS_KEY });
-              toast.success(t('manualClose.completed'));
+              // With money still owed it is «Очікує оплату», and the status hook already said so (V238).
+              void projectsApi.get(pid).then((saved) => {
+                if (saved.status === 'COMPLETED') toast.success(t('manualClose.completed'));
+              }).catch(() => undefined);
               setAskComplete(null);
               back(pid);
             },

@@ -249,7 +249,8 @@
       "ESTIMATING": "Estimating",
       "IN_PROGRESS": "In progress",
       "COMPLETED": "Completed",
-      "CANCELLED": "Cancelled"
+      "CANCELLED": "Cancelled",
+      "AWAITING_PAYMENT": "Awaiting payment"
     },
     "estimate": {
       "DRAFT": "Draft",
@@ -262,7 +263,8 @@
       "PENDING_SIGNATURE": "Pending",
       "IN_PROGRESS": "In progress",
       "COMPLETED": "Completed",
-      "CANCELLED": "Cancelled"
+      "CANCELLED": "Cancelled",
+      "AWAITING_PAYMENT": "Awaiting payment"
     }
   },
   "errors": {
@@ -434,6 +436,9 @@
     "noNameGreeting": "master"
   },
   "projects": {
+    "filterAwaitingPayment": "Awaiting payment",
+    "clientOwes": "Client owes",
+    "awaitingPaymentNotice": "The work is closed, but the client still owes {{amount}}. The object closes by itself once you record the payment.",
     "noLiveTitle": "No active projects",
     "archiveChip": "Archive",
     "archivedHint": "Completed and cancelled projects are in the archive.",
@@ -823,6 +828,8 @@
     "noteHidden": "The client does not see this comment"
   },
   "economy": {
+    "overpaid": "Client overpaid",
+    "overpaidInfo": "The client paid more than the contract. The money is already in your income. If it was an advance for another object, record it there and reduce the payment here.",
     "acceptedDone": "Done",
     "closedManually": "of which closed by hand, without an act — {{amount}}",
     "closePositions": "Close positions",

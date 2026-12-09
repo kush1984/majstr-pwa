@@ -249,7 +249,8 @@
       "ESTIMATING": "Кошторис",
       "IN_PROGRESS": "В роботі",
       "COMPLETED": "Готово",
-      "CANCELLED": "Скасовано"
+      "CANCELLED": "Скасовано",
+      "AWAITING_PAYMENT": "Очікує оплату"
     },
     "estimate": {
       "DRAFT": "Чернетка",
@@ -262,7 +263,8 @@
       "PENDING_SIGNATURE": "Очікує",
       "IN_PROGRESS": "В роботі",
       "COMPLETED": "Завершено",
-      "CANCELLED": "Скасовано"
+      "CANCELLED": "Скасовано",
+      "AWAITING_PAYMENT": "Очікує оплату"
     }
   },
   "errors": {
@@ -434,6 +436,9 @@
     "noNameGreeting": "майстре"
   },
   "projects": {
+    "filterAwaitingPayment": "Очікує оплату",
+    "clientOwes": "Клієнт винен",
+    "awaitingPaymentNotice": "Роботи закрито, але клієнт ще винен {{amount}}. Обʼєкт закриється сам, щойно запишете оплату.",
     "noLiveTitle": "Активних обʼєктів немає",
     "archiveChip": "Архів",
     "archivedHint": "Завершені й скасовані обʼєкти — в архіві.",
@@ -850,6 +855,8 @@
     "noteHidden": "Клієнт цей коментар не бачить"
   },
   "economy": {
+    "overpaid": "Переплата клієнта",
+    "overpaidInfo": "Клієнт заплатив більше, ніж за договором. Ці гроші вже у вашому доході. Якщо це аванс за інший обʼєкт — запишіть його там, а тут зменште оплату.",
     "acceptedDone": "Виконано",
     "closedManually": "з них закрито вручну, без акта — {{amount}}",
     "closePositions": "Закрити позиції",

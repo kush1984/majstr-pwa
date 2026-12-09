@@ -363,6 +363,17 @@ function ActsAxis({ acts, addedByActs }: {
         </span>
         <span className="font-mono text-sm font-bold tabular-nums text-primary">{formatMoney(Math.abs(diff))}</span>
       </div>
+      {/* Paid more than the whole contract (V238): the object still closes; the extra is already in his
+          income. Said, with what to do if it was meant for another object. */}
+      {contracted > 0 && received > contracted && (
+        <div className="mt-1 flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1 text-xs font-medium text-secondary">
+            {t('economy.overpaid')}
+            <InfoPopover text={t('economy.overpaidInfo')} label={t('economy.overpaid')} />
+          </span>
+          <span className="font-mono text-sm font-bold tabular-nums text-primary">{formatMoney(received - contracted)}</span>
+        </div>
+      )}
     </div>
   );
 }

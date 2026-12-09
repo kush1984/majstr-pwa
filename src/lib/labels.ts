@@ -53,6 +53,7 @@ export const PROJECT_STATUS_VARIANT: Record<ProjectStatus, BadgeVariant> = {
   IN_PROGRESS: 'active',
   COMPLETED: 'done',
   CANCELLED: 'draft',
+  AWAITING_PAYMENT: 'pending',
 };
 
 /** The ONE object-status badge variant map — card, detail hero, and (indirectly, via the same
@@ -63,6 +64,7 @@ export const OBJECT_STAGE_VARIANT: Record<ObjectStage, BadgeVariant> = {
   IN_PROGRESS: 'active',
   COMPLETED: 'done',
   CANCELLED: 'danger',
+  AWAITING_PAYMENT: 'pending',
 };
 
 export const ESTIMATE_STATUS_VARIANT: Record<EstimateStatus, BadgeVariant> = {

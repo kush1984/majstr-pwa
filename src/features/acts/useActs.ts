@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { actsApi } from '@/api/acts.ts';
 import { invalidateObjectMoney } from '@/features/economy/useEconomy.ts';
-import { PROJECTS_KEY } from '@/features/projects/useProjects.ts';
+import { PROJECTS_KEY, notifyAwaitingPayment } from '@/features/projects/useProjects.ts';
+import { projectsApi } from '@/api/projects.ts';
 import { CLIENT_DRIVEN_QUERY, anyAwaitingClientInterval, awaitingClientInterval } from '@/lib/clientDrivenQuery.ts';
 import type {
   WorkActCreateRequest,
@@ -163,8 +164,12 @@ export function useSignActOffline(id: string, projectId: string) {
   const invalidate = useActWriter(id, projectId);
   return useMutation({
     mutationFn: (signerName: string) => actsApi.signOffline(id, { signerName }),
-    onSuccess: () => {
+    onSuccess: (signed) => {
       invalidate();
+      // A FINAL act signed on paper completes the object — or parks it «Очікує оплату» (V238): say so.
+      if (signed.kind === 'FINAL' && projectId) {
+        void projectsApi.get(projectId).then(notifyAwaitingPayment).catch(() => undefined);
+      }
     },
   });
 }

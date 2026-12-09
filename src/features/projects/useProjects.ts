@@ -6,6 +6,8 @@ import { track } from '@/lib/posthog.ts';
 import { offlineMutate } from '@/lib/outbox/offlineMutation.ts';
 import { toast } from '@/hooks/useToast.ts';
 import { toAppError } from '@/api/errors.ts';
+import i18n from '@/lib/i18n.ts';
+import { formatMoney } from '@/lib/format.ts';
 import { CLIENTS_KEY } from '@/features/clients/useClients.ts';
 import { PLAN_LIMITS_KEY, isAtLimit } from '@/features/plan/usePlanLimits.ts';
 import type { ClientResponse, ObjectStage, PlanLimits, ProjectRequest, ProjectResponse, ProjectStatus } from '@/api/types.ts';
@@ -218,7 +220,10 @@ export function useSetProjectStatus() {
       offlineMutate<void>({
         entity: 'projectStatus', entityId: id, type: 'update', payload: { status },
         deps: [],
-        online: async () => { await projectsApi.setStatus(id, status); },
+        online: async () => {
+          const saved = await projectsApi.setStatus(id, status);
+          notifyAwaitingPayment(saved);
+        },
         cancel: cancelProjects(qc, id),
         onOnlineSuccess: invalidate,
         optimistic: () => {
@@ -235,6 +240,17 @@ export function useSetProjectStatus() {
         },
       }),
   });
+}
+
+/**
+ * «Завершити» with money still owed lands in «Очікує оплату» (V238) — said at once, with the sum, so the
+ * master knows why it is not «Завершено» and that it closes by itself on the payment. Exported for the
+ * other doors that complete an object (a FINAL act signed on paper).
+ */
+export function notifyAwaitingPayment(p: ProjectResponse | null | undefined): void {
+  if (p?.status === 'AWAITING_PAYMENT') {
+    toast.info(i18n.t('projects.awaitingPaymentNotice', { amount: formatMoney(p.clientOwes ?? 0) }));
+  }
 }
 
 export type ObjectAction = 'complete' | 'reopen' | 'cancel' | 'restore';

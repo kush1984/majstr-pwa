@@ -59,6 +59,13 @@ export function ProjectCard({ project }: { project: ProjectResponse }) {
               🔒 {t('limits.readOnlyBadge')}
             </span>
           )}
+          {/* «Очікує оплату» (V238): the money still owed, on the card — no opening objects to find it. */}
+          {project.stage === 'AWAITING_PAYMENT' && (project.clientOwes ?? 0) > 0 && (
+            <span data-testid="client-owes" className="mt-1 block text-xs font-semibold text-amber-strong">
+              {t('projects.clientOwes')}{' '}
+              <span className="whitespace-nowrap">{formatMoney(project.clientOwes ?? 0)}</span>
+            </span>
+          )}
           <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
             {project.address && <span className="break-words">{project.address}</span>}
             {project.clientFullName && (
@@ -69,7 +76,9 @@ export function ProjectCard({ project }: { project: ProjectResponse }) {
             )}
           </div>
         </div>
-        <div className="flex flex-shrink-0 flex-col items-end gap-1">
+        {/* Capped, so a long badge («Очікує оплату») wraps inside itself instead of squeezing the name
+            and address into a sliver. */}
+        <div className="flex max-w-[32%] flex-shrink-0 flex-col items-end gap-1">
           {project.unreadQuestions > 0 && (
             <span className="whitespace-nowrap rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-bold text-white">
               💬 {project.unreadQuestions}
@@ -81,7 +90,7 @@ export function ProjectCard({ project }: { project: ProjectResponse }) {
               {formatMoney(project.latestEstimateTotal)}
             </span>
           )}
-          <Badge variant={badge.variant}>{badge.label}</Badge>
+          <Badge variant={badge.variant} className="text-right leading-tight">{badge.label}</Badge>
         </div>
       </button>
       <div className="absolute right-1 top-1/2 -translate-y-1/2">

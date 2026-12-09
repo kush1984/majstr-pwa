@@ -9,7 +9,7 @@ import { projectsApi } from '@/api/projects.ts';
 import type { EstimateManualCloseResponse } from '@/api/types.ts';
 
 vi.mock('@/api/acts.ts', () => ({ actsApi: { manualClose: vi.fn(), saveManualClose: vi.fn() } }));
-vi.mock('@/api/projects.ts', () => ({ projectsApi: { setStatus: vi.fn(() => Promise.resolve({})) } }));
+vi.mock('@/api/projects.ts', () => ({ projectsApi: { setStatus: vi.fn(() => Promise.resolve({})), get: vi.fn(() => Promise.resolve({ status: 'COMPLETED' })) } }));
 vi.mock('@/hooks/useToast.ts', () => ({ toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() } }));
 
 function view(over: Partial<EstimateManualCloseResponse> = {}): EstimateManualCloseResponse {

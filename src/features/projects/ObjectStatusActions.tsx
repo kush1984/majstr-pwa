@@ -19,7 +19,7 @@ export function ObjectStatusMenuItems({
   onChoose: (action: ObjectAction) => void;
 }) {
   const { t } = useTranslation();
-  if (stage === 'COMPLETED') {
+  if (stage === 'COMPLETED' || stage === 'AWAITING_PAYMENT') {
     return (
       <ActionMenuItem
         icon="↩️"
@@ -67,7 +67,7 @@ export function ObjectStatusFabActions({
   onChoose: (action: ObjectAction) => void;
 }) {
   const { t } = useTranslation();
-  if (stage === 'COMPLETED') {
+  if (stage === 'COMPLETED' || stage === 'AWAITING_PAYMENT') {
     return (
       <FabAction
         icon="↩️"
