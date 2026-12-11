@@ -1,4 +1,4 @@
-import type { CatalogItemResponse, Unit } from '@/api/types.ts';
+import type { CatalogItemResponse, EstimateItemResponse, Unit } from '@/api/types.ts';
 import {
   type MarkupLayer,
   type PointType,
@@ -146,6 +146,50 @@ export function pickList(q: Pick<PhotoQuantity, 'kind'>, catalog: CatalogItemRes
     .filter((i) => !i.hidden && i.unit !== 'PERCENT' && (!term || fold(i.name).includes(term)))
     .sort((a, b) => Number(unitFits(q, b.unit)) - Number(unitFits(q, a.unit)) || a.name.localeCompare(b.name, 'uk'));
 }
+
+// ---- one line per position (owner, 2026-12-11) -------------------------------------------------
+// «Якщо це кошторис один на декілька кімнат, то треба все зливати»: the second wall's sockets join
+// the first wall's line — 6 + 4 = 10 шт, not two «Встановлення розетки» rows the client reads as a
+// double charge.
+
+export type PlannedAdd = { item: CatalogItemResponse; quantity: number };
+/** An existing line takes the photo's quantity on top: `quantity` is the line's NEW total. */
+export type PlannedMerge = { line: EstimateItemResponse; item: CatalogItemResponse; added: number; quantity: number };
+
+const sameText = (a: string, b: string) => fold(a.trim()) === fold(b.trim());
+
+/**
+ * The line a position's quantity joins: same name, unit and type. Not a «%» line, and not one whose
+ * quantity the object's measurements compute — a typed sum on top would cut it loose from them.
+ * A line outside every room first (the photo carries none), else the first one in the estimate.
+ */
+export function mergeTarget(item: CatalogItemResponse, lines: EstimateItemResponse[]): EstimateItemResponse | null {
+  const fits = lines.filter((l) => l.unit !== 'PERCENT' && l.unit === item.unit && l.type === item.type
+    && sameText(l.name, item.name) && !(l.measurementRefs.length > 0 && !l.quantityManual));
+  return fits.find((l) => !l.room) ?? fits[0] ?? null;
+}
+
+/**
+ * What «Додати» does: the same position picked for two kinds is ONE quantity (sockets and lighting
+ * both onto one cable), and a position already in the estimate grows instead of repeating.
+ */
+export function planAdd(picks: PlannedAdd[], lines: EstimateItemResponse[]): { adds: PlannedAdd[]; merges: PlannedMerge[] } {
+  const summed = new Map<string, PlannedAdd>();
+  for (const p of picks) {
+    const was = summed.get(p.item.id);
+    summed.set(p.item.id, { item: p.item, quantity: round3((was?.quantity ?? 0) + p.quantity) });
+  }
+  const adds: PlannedAdd[] = [];
+  const merges: PlannedMerge[] = [];
+  for (const p of summed.values()) {
+    const line = mergeTarget(p.item, lines);
+    if (line) merges.push({ line, item: p.item, added: p.quantity, quantity: round3(line.quantity + p.quantity) });
+    else adds.push(p);
+  }
+  return { adds, merges };
+}
+
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 // ---- his choices, remembered on this phone ------------------------------------------------------
 // A convenience, not data: lost (another phone, cleared storage), he picks once more.

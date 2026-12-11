@@ -20,7 +20,7 @@ vi.mock('@/api/catalog.ts', () => ({
   catalogApi: { list: vi.fn(), create: vi.fn(), categories: vi.fn(), search: vi.fn() },
 }));
 vi.mock('@/api/estimates.ts', () => ({
-  estimatesApi: { addItemsFromCatalogBatch: vi.fn(), listForProject: vi.fn(), createForProject: vi.fn() },
+  estimatesApi: { addItemsFromCatalogBatch: vi.fn(), listForProject: vi.fn(), createForProject: vi.fn(), get: vi.fn(), updateItem: vi.fn() },
 }));
 vi.mock('@/api/projects.ts', () => ({
   projectsApi: { get: vi.fn() },
@@ -73,6 +73,7 @@ beforeEach(() => {
   vi.mocked(projectsApi.get).mockResolvedValue({ id: 'p1', estimatesCreated: 3 } as ProjectResponse);
   vi.mocked(planApi.limits).mockResolvedValue({ maxEstimatesPerProject: null } as PlanLimits);
   vi.mocked(estimatesApi.addItemsFromCatalogBatch).mockResolvedValue(anEstimate());
+  vi.mocked(estimatesApi.get).mockResolvedValue(anEstimate());
   vi.mocked(estimatesApi.listForProject).mockResolvedValue([
     estimate('old', 'DRAFT', 'Стара', '2026-12-01T10:00:00Z'),
     estimate('signed', 'SIGNED', 'Підписаний', '2026-12-06T10:00:00Z'),
@@ -112,6 +113,26 @@ describe('«В кошторис з фото»', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     // Next time his choices come back as his, not as a guess.
     expect(JSON.parse(localStorage.getItem('majstr.markupToEstimate.v1') ?? '{}')).toEqual({ 'point:socket': 'sock', 'route:sockets': 'c25' });
+  });
+
+  it('a position already in the estimate grows to the new total instead of a second line (owner, 2026-12-11)', async () => {
+    vi.mocked(estimatesApi.get).mockResolvedValue(anEstimate({ id: 'old', items: [
+      { id: 'had', name: 'Встановлення розетки', type: 'WORK', unit: 'PIECE', quantity: 6, unitPrice: 200, room: null,
+        sortOrder: 0, measurementRefs: [], quantityManual: false } as never,
+    ] }));
+    vi.mocked(estimatesApi.updateItem).mockResolvedValue(undefined as never);
+    renderSheet();
+    // Before the tap he sees what will happen to his line.
+    expect(await screen.findByText('У кошторисі вже 6 шт → стане 8')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Додати в кошторис' }));
+
+    await waitFor(() => expect(estimatesApi.updateItem).toHaveBeenCalled());
+    const [estimateId, itemId, req] = vi.mocked(estimatesApi.updateItem).mock.calls[0];
+    expect([estimateId, itemId, req.quantity, req.unitPrice]).toEqual(['old', 'had', 8, 200]);
+    // Only the cable is a new line.
+    const [, entries] = vi.mocked(estimatesApi.addItemsFromCatalogBatch).mock.calls[0];
+    expect(entries.map((e) => e.catalogItemId)).toEqual(['c25']);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('У кошторисі: нових рядків — 1, доповнено — 1', expect.anything()));
   });
 
   it('several positions for one kind: each tap adds one, each becomes its own line (owner, 2026-12-09)', async () => {

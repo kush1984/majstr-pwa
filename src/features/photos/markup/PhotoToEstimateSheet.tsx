@@ -8,7 +8,8 @@ import type { BatchCatalogItemEntry, CatalogItemResponse, EstimateSummary } from
 import { Button } from '@/components/Button.tsx';
 import { Modal, ModalFooter } from '@/components/Modal.tsx';
 import { useVisibleCatalog } from '@/features/catalog/useCatalog.ts';
-import { useAddItemsFromCatalogBatch, useCreateEstimate } from '@/features/estimate/useEstimate.ts';
+import { useAddItemsFromCatalogBatch, useCreateEstimate, useEstimate, useUpdateItem } from '@/features/estimate/useEstimate.ts';
+import { itemRequest } from '@/features/estimate/inlineItem.ts';
 import { isAtLimit, objectCaps, usePlanLimits } from '@/features/plan/usePlanLimits.ts';
 import { useProject } from '@/features/projects/useProjects.ts';
 import { toast } from '@/hooks/useToast.ts';
@@ -22,10 +23,12 @@ import { handOffHighlight } from '@/features/estimate/pendingHighlight.ts';
 import { newUuid } from '@/lib/uuid.ts';
 import {
   type PhotoQuantity,
+  type PlannedMerge,
   type Suggestion,
   candidates,
   photoQuantities,
   pickList,
+  planAdd,
   rememberChoices,
   rememberedChoices,
   suggest,
@@ -168,6 +171,7 @@ export function PhotoToEstimateSheet({ open, projectId, photoId, layer, onClose,
  *  2026-12-09: a socket is «підрозетник» + «штроблення» + «розетка», not one of them). */
 type Row = { on: boolean; qty: string; items: CatalogItemResponse[]; why: Suggestion['why'] | null };
 
+const fmtQty = (n: number) => String(n).replace('.', ',');
 const toInput = (n: number) => (n > 0 ? String(n).replace('.', ',') : '');
 const fromInput = (s: string) => {
   const n = Number(s.replace(/\s/g, '').replace(',', '.'));
@@ -189,8 +193,12 @@ function Lines({ projectId, estimateId, quantities, onAdded, onDone }: {
   const [edits, setEdits] = useState<Record<string, Partial<Row>>>({});
   const [picking, setPicking] = useState<PhotoQuantity | null>(null);
   const [sending, setSending] = useState<{
-    estimateId: string; entries: BatchCatalogItemEntry[]; keys: Record<string, string>; qtyByKey: Record<string, number>;
+    estimateId: string; entries: BatchCatalogItemEntry[]; merges: PlannedMerge[];
+    keys: Record<string, string>; qtyByKey: Record<string, number>;
   } | null>(null);
+  // What the estimate already holds — a position there grows instead of repeating.
+  const current = useEstimate(estimateId ?? '');
+  const lines = estimateId ? current.data?.items ?? [] : [];
 
   // The pre-filled rows follow the catalog as it loads; what he changed by hand sits on top.
   const rows = useMemo(() => {
@@ -222,13 +230,12 @@ function Lines({ projectId, estimateId, quantities, onAdded, onDone }: {
     const r = rows[q.key];
     return r.on && r.items.length > 0 && fromInput(r.qty) !== null;
   });
-  const lineCount = ready.reduce((n, q) => n + rows[q.key].items.length, 0);
+  const plan = planAdd(ready.flatMap((q) => rows[q.key].items.map((item) => ({ item, quantity: fromInput(rows[q.key].qty)! }))), lines);
+  const lineCount = plan.adds.length + plan.merges.length;
 
   const submit = async () => {
     if (!ready.length || sending || createEstimate.isPending) return;
-    const entries = ready.flatMap((q) => rows[q.key].items.map((item) => ({
-      id: newUuid(), catalogItemId: item.id, quantity: fromInput(rows[q.key].qty)!,
-    })));
+    const entries = plan.adds.map((a) => ({ id: newUuid(), catalogItemId: a.item.id, quantity: a.quantity }));
     // The first position is the one remembered for next time (the choice store holds one per kind).
     const keys = Object.fromEntries(ready.map((q) => [q.key, rows[q.key].items[0].id]));
     const qtyByKey = Object.fromEntries(ready.map((q) => [q.key, fromInput(rows[q.key].qty)!]));
@@ -241,7 +248,8 @@ function Lines({ projectId, estimateId, quantities, onAdded, onDone }: {
         return;
       }
     }
-    setSending({ estimateId: target, entries, keys, qtyByKey });
+    // A brand-new estimate holds nothing to grow.
+    setSending({ estimateId: target, entries, merges: target === estimateId ? plan.merges : [], keys, qtyByKey });
   };
 
   if (picking) {
@@ -266,9 +274,11 @@ function Lines({ projectId, estimateId, quantities, onAdded, onDone }: {
         <Send
           estimateId={sending.estimateId}
           entries={sending.entries}
+          merges={sending.merges}
           onSent={() => {
             rememberChoices(sending.keys);
-            onAdded(sending.estimateId, sending.entries.map((e) => e.id ?? ''), sending.qtyByKey);
+            onAdded(sending.estimateId, [...sending.entries.map((e) => e.id ?? ''), ...sending.merges.map((m) => m.line.id)],
+              sending.qtyByKey);
             onDone();
           }}
           onFailed={() => setSending(null)}
@@ -314,6 +324,13 @@ function Lines({ projectId, estimateId, quantities, onAdded, onDone }: {
                   {q.unknown > 0 && t('markup.toEstimate.unknown', { count: q.unknown })}
                 </p>
               )}
+              {r.on && plan.merges.filter((m) => r.items.some((i) => i.id === m.item.id)).map((m) => (
+                <p key={m.line.id} className="mt-1 pl-9 text-xs font-semibold text-brand">
+                  {t('markup.toEstimate.mergeHint', {
+                    have: fmtQty(m.line.quantity), total: fmtQty(m.quantity), unit: t(`units.${m.line.unit}`),
+                  })}
+                </p>
+              ))}
               {/* His picks that are not among the proposals (the picker, a remembered one) — each removable. */}
               {r.items.filter((it) => !maybe[q.key].some((m) => m.id === it.id)).map((it) => (
                 <button
@@ -371,6 +388,7 @@ function Lines({ projectId, estimateId, quantities, onAdded, onDone }: {
       <ModalFooter>
         <Button fullWidth onClick={() => void submit()} disabled={!ready.length} loading={busy}>
           {!ready.length ? t('markup.toEstimate.addNone')
+            : estimateId && plan.merges.length ? t('markup.toEstimate.addMerging')
             : estimateId ? t('markup.toEstimate.add', { count: lineCount })
               : t('markup.toEstimate.createAndAdd', { count: lineCount })}
         </Button>
@@ -383,34 +401,41 @@ function Lines({ projectId, estimateId, quantities, onAdded, onDone }: {
  * The batch add, bound to the estimate it goes into — which may have been created a moment ago, so
  * the hook is mounted only once the id exists. Fires once; offline it queues behind that estimate.
  */
-function Send({ estimateId, entries, onSent, onFailed }: {
+function Send({ estimateId, entries, merges, onSent, onFailed }: {
   estimateId: string;
   entries: BatchCatalogItemEntry[];
+  /** Lines already in the estimate that take the photo's quantity on top. */
+  merges: PlannedMerge[];
   onSent: () => void;
   onFailed: () => void;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const add = useAddItemsFromCatalogBatch(estimateId);
+  const update = useUpdateItem(estimateId);
   const fired = useRef(false);
   useEffect(() => {
     if (fired.current) return;
     fired.current = true;
-    add.mutate(entries, {
-      onSuccess: () => {
-        track('markup_to_estimate', { lines: entries.length });
-        toast.success(t('markup.toEstimate.added', { count: entries.length }), {
-          ttlMs: 7000,
-          action: { label: t('markup.toEstimate.open'), onClick: () => { void navigate(routes.estimate(estimateId)); } },
-        });
-        onSent();
-      },
-      onError: (err) => {
-        toast.error(toAppError(err).message || t('markup.toEstimate.failed'));
-        onFailed();
-      },
+    // A merge states the line's new total, not «+4»: replayed after an offline spell it lands on the
+    // same 10 rather than adding the four again.
+    void Promise.all([
+      entries.length ? add.mutateAsync(entries) : undefined,
+      ...merges.map((m) => update.mutateAsync({ itemId: m.line.id, req: itemRequest(m.line, { quantity: m.quantity }) })),
+    ]).then(() => {
+      track('markup_to_estimate', { lines: entries.length, merged: merges.length });
+      toast.success(merges.length
+        ? t('markup.toEstimate.addedMerged', { added: entries.length, merged: merges.length })
+        : t('markup.toEstimate.added', { count: entries.length }), {
+        ttlMs: 7000,
+        action: { label: t('markup.toEstimate.open'), onClick: () => { void navigate(routes.estimate(estimateId)); } },
+      });
+      onSent();
+    }, (err: unknown) => {
+      toast.error(toAppError(err).message || t('markup.toEstimate.failed'));
+      onFailed();
     });
-  }, [add, entries, estimateId, navigate, onFailed, onSent, t]);
+  }, [add, update, entries, merges, estimateId, navigate, onFailed, onSent, t]);
   return null;
 }
 

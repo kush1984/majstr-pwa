@@ -74,7 +74,7 @@ interface EventMap {
   markup_hidden_works_on: undefined;
   markup_shown_to_client: undefined;
   markup_saved: { elements: number; queued: boolean };
-  markup_to_estimate: { lines: number };
+  markup_to_estimate: { lines: number; merged: number };
   markup_to_measurements: { kind: 'wall' | 'floor'; openings: number };
   beta_feedback_sent: { feature: 'PHOTO_MARKUP' };
   // «Взяти з чеків обʼєкта» (V235): how many object receipts went into the act at once.

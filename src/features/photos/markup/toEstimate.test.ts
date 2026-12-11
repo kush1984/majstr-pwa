@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import type { CatalogItemResponse, Unit } from '@/api/types.ts';
+import type { CatalogItemResponse, EstimateItemResponse, Unit } from '@/api/types.ts';
 import { type MarkupItem, type MarkupLayer, emptyLayer } from './markupModel.ts';
 import {
   type PhotoQuantity,
   candidates,
   photoQuantities,
   pickList,
+  planAdd,
   rememberChoices,
   rememberedChoices,
   suggest,
@@ -134,5 +135,37 @@ describe('his choices on this phone', () => {
     expect(rememberedChoices()).toEqual({ 'route:sockets': 'c25', 'point:socket': 's1' });
     localStorage.setItem('majstr.markupToEstimate.v1', '{oops');
     expect(rememberedChoices()).toEqual({});
+  });
+});
+
+describe('planAdd — one line per position (owner, 2026-12-11: «треба все зливати»)', () => {
+  const sock = { id: 'sock', name: 'Встановлення розетки', unit: 'PIECE', type: 'WORK', hidden: false } as CatalogItemResponse;
+  const cable = { id: 'c25', name: 'Прокладання кабелю 3×2,5', unit: 'M', type: 'WORK', hidden: false } as CatalogItemResponse;
+  const line = (o: Partial<EstimateItemResponse>) =>
+    ({ id: 'l1', name: 'Встановлення розетки', unit: 'PIECE', type: 'WORK', quantity: 6, room: null,
+      measurementRefs: [], quantityManual: false, ...o }) as EstimateItemResponse;
+
+  it("the second wall grows the first wall's line; what the estimate lacks is a new line", () => {
+    const { adds, merges } = planAdd([{ item: sock, quantity: 4 }, { item: cable, quantity: 12.3 }], [line({ name: ' встановлення РОЗЕТКИ ' })]);
+    expect(merges.map((m) => [m.line.id, m.added, m.quantity])).toEqual([['l1', 4, 10]]);
+    expect(adds).toEqual([{ item: cable, quantity: 12.3 }]);
+  });
+
+  it('one position picked for two kinds is one quantity', () => {
+    const { adds } = planAdd([{ item: cable, quantity: 7.4 }, { item: cable, quantity: 2.2 }], []);
+    expect(adds).toEqual([{ item: cable, quantity: 9.6 }]);
+  });
+
+  it('never grows a line of another unit or type, or one the measurements compute', () => {
+    for (const other of [line({ unit: 'POINT' }), line({ type: 'MATERIAL' }), line({ measurementRefs: [{}] as never })]) {
+      expect(planAdd([{ item: sock, quantity: 4 }], [other]).merges).toEqual([]);
+    }
+    // A measured line he typed over is his figure — it grows.
+    expect(planAdd([{ item: sock, quantity: 4 }], [line({ measurementRefs: [{}] as never, quantityManual: true })]).merges).toHaveLength(1);
+  });
+
+  it('a line outside every room first', () => {
+    const { merges } = planAdd([{ item: sock, quantity: 1 }], [line({ id: 'k', room: 'Кухня' }), line({ id: 'free' })]);
+    expect(merges[0].line.id).toBe('free');
   });
 });
