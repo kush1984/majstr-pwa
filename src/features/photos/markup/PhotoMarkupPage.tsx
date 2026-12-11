@@ -14,7 +14,7 @@ import { toast } from '@/hooks/useToast.ts';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard.ts';
 import { isNetworkError } from '@/lib/outbox/offlineMutation.ts';
 import { track } from '@/lib/posthog.ts';
-import { MARKUP_COLORS, type MarkupColor, type MarkupLayer, emptyLayer, isNewer, parseLayer } from './markupModel.ts';
+import { MARKUP_COLORS, type MarkupColor, type MarkupLayer, emptyLayer, isNewer, parseLayer, storedVersion } from './markupModel.ts';
 import { renderComposite, type SceneLabels, type Stamp } from './markupScene.ts';
 import { PhotoToEstimateSheet } from './PhotoToEstimateSheet.tsx';
 import { PhotoToMeasurementsSheet } from './PhotoToMeasurementsSheet.tsx';
@@ -202,7 +202,9 @@ export default function PhotoMarkupPage() {
         toast.success(queued ? t('markup.savedQueued') : t('markup.removed'));
       } else {
         const composite = await renderComposite(loaded.image, r.layer, { labels, stamp: r.hiddenWorks ? stamp : null });
-        const { queued } = await savePhotoMarkup({ projectId, photoId, layer: r.layer, hiddenWorks: r.hiddenWorks, composite });
+        // Stored as 3 only when it holds a wall reference: a phone on the previous app keeps editing the rest.
+        const layer = { ...r.layer, v: storedVersion(r.layer) };
+        const { queued } = await savePhotoMarkup({ projectId, photoId, layer, hiddenWorks: r.hiddenWorks, composite });
         track('markup_saved', { elements: r.layer.items.length, queued });
         toast.success(queued ? t('markup.savedQueued') : t('markup.saved'));
       }

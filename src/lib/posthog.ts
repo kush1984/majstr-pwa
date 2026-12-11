@@ -70,7 +70,7 @@ interface EventMap {
   /** «Розмітка на фото» (V233, beta). Counts and kinds only — never a value, a label's words or a
    *  photo: a label is free text about someone's flat. */
   markup_opened: { hasMarkup: boolean };
-  markup_element_added: { kind: 'dim' | 'opening' | 'point' | 'label' | 'route' };
+  markup_element_added: { kind: 'dim' | 'opening' | 'point' | 'label' | 'route' | 'plane' };
   markup_hidden_works_on: undefined;
   markup_shown_to_client: undefined;
   markup_saved: { elements: number; queued: boolean };

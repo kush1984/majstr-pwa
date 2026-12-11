@@ -7,6 +7,11 @@ import {
   type Pt,
   type RouteType,
   formatLength,
+  isConvexQuad,
+  itemPts,
+  planeFrames,
+  type PlaneFrame,
+  type PlaneItem,
   formatMetres,
   mmPerPx,
   pathPx,
@@ -182,7 +187,8 @@ export function pathMiddle(pts: Pt[]): { p: Pt; a: Pt; b: Pt } {
   return { p: pts[0], a: pts[0], b: pts[pts.length - 1] };
 }
 
-function routeOps(it: Extract<MarkupItem, { kind: 'route' }>, scale: number | null, s: number, labels: SceneLabels): DrawOp[] {
+function routeOps(it: Extract<MarkupItem, { kind: 'route' }>, scale: number | null, planes: readonly PlaneFrame[],
+  s: number, labels: SceneLabels): DrawOp[] {
   const color = COLOR_HEX[it.color];
   // A route is the thing on the photo, not a measurement of it: a little bolder than a dimension.
   const w = Math.max(2, s * 0.14);
@@ -194,7 +200,7 @@ function routeOps(it: Extract<MarkupItem, { kind: 'route' }>, scale: number | nu
   for (let i = 1; i < it.pts.length; i++) ops.push({ op: 'line', a: it.pts[i - 1], b: it.pts[i], color, width: w, dash });
   // Lines are drawn with round caps, so a knee reads as one pipe; a dot marks each end.
   for (const c of [it.pts[0], it.pts[it.pts.length - 1]]) ops.push({ op: 'circle', c, r: w * 1.1, fill: color });
-  const len = routeLength(it, scale);
+  const len = routeLength(it, scale, planes);
   const text = len ? `${len.estimated ? '≈ ' : ''}${formatMetres(len.mm)}` : labels.missing;
   const mid = pathMiddle(it.pts);
   // Level, not along the line: on a broken route the middle often falls on a riser, and a turned
@@ -203,13 +209,35 @@ function routeOps(it: Extract<MarkupItem, { kind: 'route' }>, scale: number | nu
   return ops;
 }
 
+/** Where a wall reference's size plate sits: the middle of its top side. */
+export function planePlateAt(it: PlaneItem): Pt {
+  return mid(it.pts[0], it.pts[1]);
+}
+
+/**
+ * A wall reference: its outline, thin and dashed (it is a measuring aid, not a thing on the wall), and
+ * its size on a plate at the top side — «3,2 × 2,7 м», «?» until typed, «⚠» when the corners cannot be a
+ * rectangle seen at an angle (then nothing is measured on it).
+ */
+function planeOps(it: PlaneItem, layer: MarkupLayer, s: number, labels: SceneLabels): DrawOp[] {
+  const color = COLOR_HEX[it.color];
+  const w = Math.max(1.5, s * 0.08);
+  const ops: DrawOp[] = [];
+  for (let i = 0; i < 4; i++) {
+    ops.push({ op: 'line', a: it.pts[i], b: it.pts[(i + 1) % 4], color, width: w, dash: [w * 4, w * 3] });
+  }
+  const size = (mm: number | null) => (mm === null ? labels.missing : formatLength(mm, layer.unit));
+  const text = isConvexQuad(it.pts) ? `${size(it.widthMm)} × ${size(it.heightMm)}` : '⚠';
+  ops.push({ op: 'plate', c: planePlateAt(it), angle: 0, text, font: s * 0.8, fg: PLATE_FG, bg: PLATE_BG, border: color });
+  return ops;
+}
+
 function labelOps(it: Extract<MarkupItem, { kind: 'label' }>, s: number): DrawOp[] {
   return [{ op: 'plate', c: it.p, angle: 0, text: it.text, font: s * 0.9, fg: PLATE_FG, bg: PLATE_BG, border: COLOR_HEX[it.color] }];
 }
 
 function handles(it: MarkupItem, s: number): DrawOp[] {
-  const pts = it.kind === 'point' || it.kind === 'label' ? [it.p] : it.kind === 'route' ? it.pts : [it.a, it.b];
-  return pts.flatMap((c): DrawOp[] => [
+  return itemPts(it).flatMap((c): DrawOp[] => [
     { op: 'circle', c, r: s * 0.7, stroke: '#ffffff', width: Math.max(2, s * 0.12) },
     { op: 'circle', c, r: s * 0.7, stroke: '#f97316', width: Math.max(1, s * 0.06) },
   ]);
@@ -328,15 +356,17 @@ export function buildScene(layer: MarkupLayer, opts: SceneOptions): DrawOp[] {
   const numbers = pointNumbers(layer.items);
   const ops: DrawOp[] = [];
   // Areas first, then lines, points and words on top — a number is never hidden under a frame.
-  const order: MarkupItem['kind'][] = ['opening', 'route', 'dim', 'point', 'label'];
+  const order: MarkupItem['kind'][] = ['plane', 'opening', 'route', 'dim', 'point', 'label'];
   const scale = mmPerPx(layer);
+  const planes = planeFrames(layer);
   for (const kind of order) {
     for (const it of layer.items) {
       if (it.kind !== kind) continue;
       if (it.kind === 'opening') ops.push(...openingOps(it, layer, s, opts.labels));
       else if (it.kind === 'dim') ops.push(...dimensionOps(it, layer, s, opts.labels));
-      else if (it.kind === 'route') ops.push(...routeOps(it, scale, s, opts.labels));
+      else if (it.kind === 'route') ops.push(...routeOps(it, scale, planes, s, opts.labels));
       else if (it.kind === 'point') ops.push(...pointOps(it, numbers.get(it.id) ?? 0, s));
+      else if (it.kind === 'plane') ops.push(...planeOps(it, layer, s, opts.labels));
       else ops.push(...labelOps(it, s));
     }
   }
@@ -405,7 +435,7 @@ export function hitTest(layer: MarkupLayer, p: Pt, tolerance: number, selectedId
   if (sel) {
     if (sel.kind === 'point' || sel.kind === 'label') {
       if (dist(p, sel.p) <= tolerance) return { id: sel.id, part: 'p' };
-    } else if (sel.kind === 'route') {
+    } else if (sel.kind === 'route' || sel.kind === 'plane') {
       const i = sel.pts.findIndex((q) => dist(p, q) <= tolerance);
       if (i >= 0) return { id: sel.id, part: i };
     } else {
@@ -429,6 +459,11 @@ export function hitTest(layer: MarkupLayer, p: Pt, tolerance: number, selectedId
     } else if (it.kind === 'route') {
       consider(it.id, dist(p, pathMiddle(it.pts).p), tolerance * 1.6);
       for (let k = 1; k < it.pts.length; k++) consider(it.id, interiorDistance(p, it.pts[k - 1], it.pts[k], tolerance), tolerance);
+    } else if (it.kind === 'plane') {
+      // Its size plate, and its sides — not its inside: the routes and points drawn ON the wall stay
+      // pickable.
+      consider(it.id, dist(p, planePlateAt(it)), tolerance * 1.6);
+      for (let k = 0; k < 4; k++) consider(it.id, interiorDistance(p, it.pts[k], it.pts[(k + 1) % 4], tolerance), tolerance);
     } else {
       consider(it.id, dist(p, mid(it.a, it.b)), tolerance * 1.6);
       consider(it.id, interiorDistance(p, it.a, it.b, tolerance), tolerance);
@@ -451,7 +486,7 @@ export function grabTest(layer: MarkupLayer, p: Pt, tolerance: number, selectedI
     const it = layer.items[i];
     if (it.kind === 'point' || it.kind === 'label') {
       if (dist(p, it.p) <= tolerance) return { id: it.id, part: 'p' };
-    } else if (it.kind === 'route') {
+    } else if (it.kind === 'route' || it.kind === 'plane') {
       const k = it.pts.findIndex((q) => dist(p, q) <= tolerance);
       if (k >= 0) return { id: it.id, part: k };
     } else {
@@ -474,7 +509,7 @@ export function nearestEnd(layer: MarkupLayer, p: Pt, tolerance: number, exclude
   for (const it of layer.items) {
     if (it.id === excludeId) continue;
     if (it.kind === 'point') consider(it.p);
-    else if (it.kind === 'route') it.pts.forEach(consider);
+    else if (it.kind === 'route' || it.kind === 'plane') it.pts.forEach(consider);
     else if (it.kind === 'dim' || it.kind === 'opening') { consider(it.a); consider(it.b); }
   }
   return best;

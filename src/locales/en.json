@@ -3087,6 +3087,7 @@
     },
     "hint": {
       "crossLabel": "Drag the crosshair (or the photo) to where the label goes",
+      "crossPlane": "Corner {{n}} of 4: put the crosshair on a corner of the wall (or a door, a tile) and tap «＋». Any order",
       "crossRoute": "Drag the crosshair (or the photo) to each turn of the route and tap «＋»",
       "crossPoint": "Drag the crosshair (or the photo) to the spot and tap «＋»",
       "selected": "Drag the big circle at an end to move it",
@@ -3200,6 +3201,14 @@
       "noScale": "Put at least one dimension on the photo and we will work the length out. Or type it here.",
       "fromPhoto": "From the photo"
     },
+    "plane": {
+      "title": "Reference size",
+      "corner": "Corner {{n}} of 4",
+      "width": "Width (top)",
+      "height": "Height (side)",
+      "why": "The real width and height of what you outlined. A route on this wall is then measured with the angle of the shot taken out, and «Straight» follows the wall.",
+      "bent": "The corners do not make a rectangle — move them onto the wall's corners. Until then nothing is measured on it."
+    },
     "opening": {
       "title": "Opening",
       "width": "Width",
@@ -3214,6 +3223,8 @@
     },
     "more": {
       "label": "Label",
+      "plane": "Wall reference",
+      "planeHint": "For a photo taken at an angle: outline the wall (a door, a tile) and type its size — lengths on it are measured right",
       "color": "Colour",
       "delete": "Delete the selected mark",
       "deleteNone": "Tap a mark first",

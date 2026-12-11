@@ -1,4 +1,4 @@
-import { snapAxis, type MarkupLayer, type Pt } from './markupModel.ts';
+import { itemPts, planeFrames, snapAxis, type MarkupLayer, type Pt } from './markupModel.ts';
 
 /**
  * Where the crosshair's «＋» actually lands, and what the screen shows before it does — ONE function for
@@ -22,15 +22,11 @@ export type Aim = {
 /** A guide catches within this share of the finger's tolerance. */
 const GUIDE_SHARE = 1 / 3;
 
-/** Everything a guide lines up with: points, route corners, the ends of sizes and openings, labels, and
- *  the corners of the route under way. */
+/** Everything a guide lines up with: points, route corners, the ends of sizes and openings, labels, a
+ *  wall reference's corners, and the corners of the route under way. */
 function anchors(layer: MarkupLayer, route: Pt[] | null): Pt[] {
   const out: Pt[] = [];
-  for (const it of layer.items) {
-    if (it.kind === 'point' || it.kind === 'label') out.push(it.p);
-    else if (it.kind === 'route') out.push(...it.pts);
-    else { out.push(it.a, it.b); }
-  }
+  for (const it of layer.items) out.push(...itemPts(it));
   if (route) out.push(...route);
   return out;
 }
@@ -61,7 +57,19 @@ export function aim(layer: MarkupLayer, route: Pt[] | null, raw: Pt, tolerance: 
   }
   const last = opts.corner && route?.length ? route[route.length - 1] : null;
   if (last) {
-    if (opts.straight) {
+    // On a wall reference «Рівно» means level and plumb ON THE WALL, not on the screen: a wall shot at an
+    // angle has its level lines slanting on the photo.
+    // The wall the leg STARTS on: its end may overshoot the wall's edge by a finger and still run level.
+    const wall = opts.straight ? planeFrames(layer).find((f) => f.contains(last)) : undefined;
+    if (wall) {
+      const l = wall.toWall(last);
+      const u = wall.toWall({ x, y });
+      const q = wall.toPhoto(Math.abs(u.x - l.x) >= Math.abs(u.y - l.y) ? { x: u.x, y: l.y } : { x: l.x, y: u.y });
+      x = q.x;
+      y = q.y;
+      guideX = null;
+      guideY = null;
+    } else if (opts.straight) {
       if (Math.abs(x - last.x) >= Math.abs(y - last.y)) y = last.y;
       else x = last.x;
     } else {

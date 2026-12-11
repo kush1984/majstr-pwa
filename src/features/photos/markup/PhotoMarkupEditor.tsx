@@ -16,8 +16,15 @@ import {
   ROUTE_TYPES,
   ROUTE_TYPE_COLOR,
   formatMetres,
+  isConvexQuad,
+  itemPts,
+  legMm,
   lengthDraft,
   mmPerPx,
+  orderCorners,
+  planeFrame,
+  planeFrames,
+  planeGrid,
   parseLength,
   pointCounts,
   routeLength,
@@ -209,7 +216,7 @@ export function PhotoMarkupEditor({
     // SCREEN size whatever the zoom — the scene's own handles scale with the photo and get tiny.
     const sel = s.selectedId ? s.layer.items.find((i) => i.id === s.selectedId) : undefined;
     if (sel) {
-      const ends = sel.kind === 'point' || sel.kind === 'label' ? [sel.p] : sel.kind === 'route' ? sel.pts : [sel.a, sel.b];
+      const ends = itemPts(sel);
       for (const q of ends) {
         ctx.fillStyle = 'rgba(249,115,22,0.25)';
         ctx.beginPath();
@@ -224,8 +231,44 @@ export function PhotoMarkupEditor({
         ctx.fill();
       }
     }
+    // A wall reference picked — or «Рівно» laying a route on one: its grid, so «рівно» is seen to follow
+    // the wall, not the screen. Editor only; never in the picture the client gets.
+    const gridOf = (() => {
+      const sel = s.selectedId ? s.layer.items.find((i) => i.id === s.selectedId) : undefined;
+      if (sel?.kind === 'plane') return planeFrame(sel);
+      if (s.armed && s.tool === 'route' && s.straight && cursor) return planeFrames(s.layer).find((f) => f.contains(cursor)) ?? null;
+      return null;
+    })();
+    if (gridOf) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = 1 / v.scale;
+      ctx.beginPath();
+      for (const g of planeGrid(gridOf)) { ctx.moveTo(g.a.x, g.a.y); ctx.lineTo(g.b.x, g.b.y); }
+      ctx.stroke();
+    }
+    // A wall reference being placed: its corners so far, closing back to the first.
+    if (s.route && s.tool === 'plane') {
+      ctx.strokeStyle = COLOR_HEX.green;
+      ctx.lineWidth = 3 / v.scale;
+      ctx.setLineDash([8 / v.scale, 6 / v.scale]);
+      ctx.beginPath();
+      // Drawn in the order the reference will have (round from the top-left), not the order tapped —
+      // corners tapped across would otherwise show as a cross.
+      const taken = cursor ? [...s.route, cursor] : s.route;
+      const path = taken.length >= 3 ? orderCorners(taken) : taken;
+      path.forEach((q, i) => (i === 0 ? ctx.moveTo(q.x, q.y) : ctx.lineTo(q.x, q.y)));
+      if (path.length === 4) ctx.closePath();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#f97316';
+      for (const q of s.route) {
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, 9 / v.scale, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
     // A route under way: its corners so far, and a guide to where the next one will land.
-    if (s.route) {
+    if (s.route && s.tool !== 'plane') {
       const color = COLOR_HEX[s.color ?? ROUTE_TYPE_COLOR[s.routeType]];
       ctx.strokeStyle = color;
       ctx.lineWidth = 4 / v.scale;
@@ -272,11 +315,11 @@ export function PhotoMarkupEditor({
       ctx.fill();
       ctx.stroke();
     }
-    // The leg being laid, in metres while it is laid — only when the photo has a scale (a typed size).
-    const scaleMm = s.route && cursor ? mmPerPx(s.layer) : null;
-    if (s.route && cursor && scaleMm !== null) {
-      const last = s.route[s.route.length - 1];
-      const leg = Math.hypot(cursor.x - last.x, cursor.y - last.y) * scaleMm;
+    // The leg being laid, in metres while it is laid — on a wall reference holding it, else by the photo's
+    // scale (a typed size); nothing when neither is there.
+    const leg = s.route && s.tool === 'route' && cursor
+      ? legMm(s.route[s.route.length - 1], cursor, mmPerPx(s.layer), planeFrames(s.layer)) : null;
+    if (cursor && leg !== null) {
       const text = `≈ ${formatMetres(leg)}`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.font = '700 14px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -397,8 +440,7 @@ export function PhotoMarkupEditor({
     }
     const it = stateRef.current.layer.items.find((i) => i.id === panelItemId);
     if (!it || size.h === 0) return;
-    const ys = it.kind === 'point' || it.kind === 'label' ? [it.p.y]
-      : it.kind === 'route' ? it.pts.map((q) => q.y) : [it.a.y, it.b.y];
+    const ys = itemPts(it).map((q) => q.y);
     const bottom = Math.max(...ys) * v.scale + v.ty;
     const top = Math.min(...ys) * v.scale + v.ty;
     const limit = size.h - overlayH - 24;
@@ -616,7 +658,7 @@ export function PhotoMarkupEditor({
   /** Where «＋» would land now — the same `aim` the reducer applies, for the preview and the guides. */
   const crossAim = (s: EditorState): Aim | null => {
     if (!usesCrosshair(s) || s.panel || readOnly || size.w === 0) return null;
-    return aim(s.layer, s.tool === 'route' ? s.route : null, toPhoto(crosshairScreen()), tolerance(),
+    return aim(s.layer, s.tool === 'route' || s.tool === 'plane' ? s.route : null, toPhoto(crosshairScreen()), tolerance(),
       { straight: s.straight, corner: s.tool === 'route' });
   };
   const showCrossLoupe = () => {
@@ -674,7 +716,10 @@ export function PhotoMarkupEditor({
     const before = stateRef.current;
     const p = toPhoto(crosshairScreen());
     if (before.tool === 'route') dispatch({ type: 'routeAdd', p, tolerance: tolerance() });
-    else {
+    else if (before.tool === 'plane') {
+      dispatch({ type: 'routeAdd', p, tolerance: tolerance(), id: newUuid() });
+      countAdded(before);
+    } else {
       dispatch({ type: 'placeAt', p, tolerance: tolerance(), id: newUuid() });
       countAdded(before);
     }
@@ -709,6 +754,7 @@ export function PhotoMarkupEditor({
     : state.tool === 'point' ? t('markup.hint.crossPoint')
     : state.tool === 'route' ? t('markup.hint.crossRoute')
     : state.tool === 'label' ? t('markup.hint.crossLabel')
+    : state.tool === 'plane' ? t('markup.hint.crossPlane', { n: (state.route?.length ?? 0) + 1 })
     : state.tool === 'dim' ? t(state.pending ? 'markup.hint.dimEnd' : 'markup.hint.dimStart')
       : state.tool === 'opening' ? t(state.pending ? 'markup.hint.openingEnd' : 'markup.hint.openingStart')
         : state.tool === 'point' ? t('markup.hint.point')
@@ -901,6 +947,19 @@ export function PhotoMarkupEditor({
               </button>
             </div>
           )}
+          {/* A wall reference: four corners at the crosshair, then its real size. */}
+          {state.armed && state.tool === 'plane' && !state.panel && !readOnly && (
+            <div className="flex gap-2 bg-[#0b0f14]/90 p-2">
+              <button type="button" onClick={placeAtCrosshair}
+                className="flex min-h-12 flex-1 items-center justify-center rounded-xl bg-brand text-base font-bold text-white">
+                ＋ {t('markup.plane.corner', { n: (state.route?.length ?? 0) + 1 })}
+              </button>
+              <button type="button" onClick={() => dispatch({ type: 'disarm' })}
+                className="min-h-12 rounded-xl bg-white/10 px-4 text-sm font-semibold text-white">
+                {t('markup.cross.done')}
+              </button>
+            </div>
+          )}
           {/* A label at the crosshair. */}
           {state.armed && state.tool === 'label' && !state.panel && !readOnly && (
             <div className="flex gap-2 bg-[#0b0f14]/90 p-2">
@@ -1065,6 +1124,21 @@ function MarkupPanel({
     ));
   }
 
+  if (panel.kind === 'plane') {
+    const item = state.layer.items.find((i) => i.id === panel.id);
+    if (!item || item.kind !== 'plane') return null;
+    return shell(t('markup.plane.title'), (
+      <PlaneEntry
+        key={item.id}
+        initial={{ w: lengthDraft(item.widthMm, unit), h: lengthDraft(item.heightMm, unit) }}
+        unit={unit}
+        bent={!isConvexQuad(item.pts)}
+        onUnit={(u) => dispatch({ type: 'setUnit', unit: u })}
+        onCommit={(v) => dispatch({ type: 'setPlane', id: item.id, widthMm: parseLength(v.w, unit), heightMm: parseLength(v.h, unit) })}
+      />
+    ));
+  }
+
   if (panel.kind === 'label') {
     const item = panel.id ? state.layer.items.find((i) => i.id === panel.id) : undefined;
     return shell(t('markup.label.title'), (
@@ -1090,6 +1164,13 @@ function MarkupPanel({
     <div className="space-y-1">
       <button type="button" className={row} onClick={() => dispatch({ type: 'setTool', tool: 'label' })}>
         <span aria-hidden className="w-6 text-center text-lg">T</span>{t('markup.more.label')}
+      </button>
+      <button type="button" className={row} onClick={() => dispatch({ type: 'setTool', tool: 'plane' })}>
+        <span aria-hidden className="w-6 text-center text-lg">▱</span>
+        <span className="flex flex-col">
+          {t('markup.more.plane')}
+          <span className="text-xs font-normal text-white/60">{t('markup.more.planeHint')}</span>
+        </span>
       </button>
       {onToEstimate && (
         <button type="button" className={row}
@@ -1288,6 +1369,49 @@ function OpeningEntry({ initial, unit, onUnit, onCommit }: {
       </div>
       <MarkupKeypad value={v[field]} fresh={fresh} onChange={(s) => { setFresh(false); setV({ ...v, [field]: field === 'n' ? s.replace(/[^\d]/g, '') : s }); }} integer={field === 'n'} aside={<>
         <button type="button" disabled={last} onClick={() => choose(order[order.indexOf(field) + 1])}
+          className="flex-1 rounded-xl bg-white/10 text-sm font-bold disabled:opacity-40">{t('markup.keypad.next')} →</button>
+        <button type="button" onClick={() => onCommit(v)}
+          className="flex-[2] rounded-xl bg-brand text-base font-bold text-white">{t('markup.keypad.done')}</button>
+      </>} />
+    </div>
+  );
+}
+
+/**
+ * A wall reference's real width × height (the top side, then the left). The words say what it is for; a
+ * quadrilateral its corners cannot make a rectangle of is said plainly, never measured on.
+ */
+function PlaneEntry({ initial, unit, bent, onUnit, onCommit }: {
+  initial: { w: string; h: string };
+  unit: 'cm' | 'm';
+  bent: boolean;
+  onUnit: (u: 'cm' | 'm') => void;
+  onCommit: (v: { w: string; h: string }) => void;
+}) {
+  const { t } = useTranslation();
+  const [v, setV] = useState(initial);
+  const [field, setField] = useState<'w' | 'h'>('w');
+  const [fresh, setFresh] = useState(true);
+  const choose = (f: 'w' | 'h') => { setField(f); setFresh(true); };
+  const names = { w: t('markup.plane.width'), h: t('markup.plane.height') };
+  return (
+    <div className="space-y-2">
+      <p className={cn('text-[13px]', bent ? 'text-[#fca5a5]' : 'text-white/70')}>
+        {bent ? t('markup.plane.bent') : t('markup.plane.why')}
+      </p>
+      <div className="flex items-stretch gap-2">
+        {(['w', 'h'] as const).map((f) => (
+          <button key={f} type="button" aria-pressed={field === f} onClick={() => choose(f)}
+            className={cn('flex min-h-12 flex-1 flex-col items-start justify-center rounded-xl px-2 text-left',
+              field === f ? 'bg-black/50 ring-2 ring-brand' : 'bg-black/30')}>
+            <span className="text-[11px] font-semibold uppercase text-white/60">{names[f]}</span>
+            <span className="font-mono text-xl font-bold tabular-nums">{v[f] || '—'}</span>
+          </button>
+        ))}
+        <UnitSwitch unit={unit} onUnit={onUnit} />
+      </div>
+      <MarkupKeypad value={v[field]} fresh={fresh} onChange={(x) => { setFresh(false); setV({ ...v, [field]: x }); }} aside={<>
+        <button type="button" disabled={field === 'h'} onClick={() => choose('h')}
           className="flex-1 rounded-xl bg-white/10 text-sm font-bold disabled:opacity-40">{t('markup.keypad.next')} →</button>
         <button type="button" onClick={() => onCommit(v)}
           className="flex-[2] rounded-xl bg-brand text-base font-bold text-white">{t('markup.keypad.done')}</button>

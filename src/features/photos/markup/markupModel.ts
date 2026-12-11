@@ -20,8 +20,14 @@
  * The server stores this JSON as given (`photo_markup.layer`) and checks only its outer shape and
  * size; the meaning lives here. Bump `MARKUP_VERSION` on any change a stored layer must survive.
  */
-/** 2 = routes («Траса»): an older app would drop them on save, so it must refuse to save over one. */
-export const MARKUP_VERSION = 2;
+/**
+ * 2 = routes («Траса»): an older app would drop them on save, so it must refuse to save over one.
+ * 3 = a wall reference («Еталон стіни», `plane`). Only a layer that HOLDS one is stored as 3
+ * (`storedVersion`): a phone still on the previous app keeps editing every other photo.
+ */
+export const MARKUP_VERSION = 3;
+/** What a layer with no `plane` is stored as — the version the previous app understands. */
+const BASE_VERSION = 2;
 
 /** Semantic colours — the legend names them. Green is for dimensions, the rest are trades. */
 export const MARKUP_COLORS = ['green', 'blue', 'red', 'yellow', 'orange', 'gray', 'black'] as const;
@@ -122,7 +128,29 @@ export type RouteItem = {
   color: MarkupColor;
 };
 
-export type MarkupItem = DimensionItem | OpeningItem | PointItem | LabelItem | RouteItem;
+/**
+ * «Еталон стіни» (owner, 2026-12-12, after ImageMeter's Perspective Reference): four corners of something
+ * rectangular on one flat surface — the wall itself, a door, a tile — and its real width × height. It lets
+ * the photo be read as if taken square-on, so a route lying on that surface is measured right on a photo
+ * shot at an angle. `pts` go round from the top-left (`orderCorners`), so `widthMm` is the top side.
+ */
+export type PlaneItem = {
+  id: string;
+  kind: 'plane';
+  pts: Pt[];
+  widthMm: number | null;
+  heightMm: number | null;
+  color: MarkupColor;
+};
+
+export type MarkupItem = DimensionItem | OpeningItem | PointItem | LabelItem | RouteItem | PlaneItem;
+
+/** An element's handles: a point's spot, a line's two ends, a route's or a wall reference's corners. */
+export function itemPts(it: MarkupItem): Pt[] {
+  if (it.kind === 'point' || it.kind === 'label') return [it.p];
+  if (it.kind === 'route' || it.kind === 'plane') return it.pts;
+  return [it.a, it.b];
+}
 
 export type MarkupUnit = 'cm' | 'm';
 
@@ -149,7 +177,13 @@ export const MAX_ROUTE_POINTS = 60;
 export const MAX_MM = 100_000;
 
 export function emptyLayer(w: number, h: number): MarkupLayer {
-  return { v: MARKUP_VERSION, w, h, unit: 'cm', size: 'm', items: [] };
+  return { v: BASE_VERSION, w, h, unit: 'cm', size: 'm', items: [] };
+}
+
+/** The version a layer is stored as: 3 only when it holds a `plane`; a newer app's layer keeps its own. */
+export function storedVersion(layer: Pick<MarkupLayer, 'v' | 'items'>): number {
+  if (layer.v > MARKUP_VERSION) return layer.v;
+  return layer.items.some((i) => i.kind === 'plane') ? MARKUP_VERSION : BASE_VERSION;
 }
 
 /** «245», «245,5» in cm → 2455 mm; «2,45» in m → 2450 mm. Empty or nonsense → null. */
@@ -264,6 +298,14 @@ export function parseLayer(raw: unknown): MarkupLayer | null {
         }
         break;
       }
+      case 'plane': {
+        const q = it as PlaneItem;
+        if (Array.isArray(q.pts) && q.pts.length === 4 && q.pts.every(isPt) && isMm(q.widthMm) && isMm(q.heightMm)) {
+          items.push({ id: q.id, kind: 'plane', pts: q.pts.map((p) => ({ x: p.x, y: p.y })), widthMm: q.widthMm ?? null,
+            heightMm: q.heightMm ?? null, color: q.color });
+        }
+        break;
+      }
       case 'label': {
         const t = it as LabelItem;
         if (isPt(t.p) && typeof t.text === 'string' && t.text.trim()) {
@@ -273,9 +315,10 @@ export function parseLayer(raw: unknown): MarkupLayer | null {
       }
     }
   }
-  // An older layer is read as this version: what this app saves back is what it understands.
-  return { v: Math.max(l.v, MARKUP_VERSION), w: l.w, h: l.h, unit: l.unit === 'm' ? 'm' : 'cm',
-    size: MARK_SIZES.includes(l.size as MarkSize) ? l.size : 'm', items: items.slice(0, MAX_ITEMS) };
+  // An older layer is read as what this app saves back: the version its items need, never less than 2.
+  const kept = items.slice(0, MAX_ITEMS);
+  return { v: storedVersion({ v: l.v, items: kept }), w: l.w, h: l.h, unit: l.unit === 'm' ? 'm' : 'cm',
+    size: MARK_SIZES.includes(l.size as MarkSize) ? l.size : 'm', items: kept };
 }
 
 export function isNewer(layer: MarkupLayer): boolean {
@@ -315,11 +358,155 @@ export function mmPerPx(layer: Pick<MarkupLayer, 'items'>): number | null {
 
 export type RouteLength = { mm: number; estimated: boolean };
 
-/** The length a route shows: his own, else the photo's estimate, else null («?»). */
-export function routeLength(it: RouteItem, scale: number | null): RouteLength | null {
+/**
+ * The length a route shows: his own; else, when every corner lies on a wall reference, measured ON that
+ * wall (the angle of the shot taken out); else the photo's scale; else null («?»). With no reference on
+ * the photo this is what it always was.
+ */
+export function routeLength(it: RouteItem, scale: number | null, planes: readonly PlaneFrame[] = []): RouteLength | null {
   if (it.mm !== null) return { mm: it.mm, estimated: false };
+  const plane = planes.find((f) => it.pts.every((p) => f.contains(p)));
+  if (plane) return { mm: Math.round(plane.pathMm(it.pts)), estimated: true };
   if (scale === null) return null;
   return { mm: Math.round(pathPx(it.pts) * scale), estimated: true };
+}
+
+/** A leg from `a` to `b` in millimetres: on a wall reference holding both, else by the photo's scale. */
+export function legMm(a: Pt, b: Pt, scale: number | null, planes: readonly PlaneFrame[] = []): number | null {
+  const plane = planes.find((f) => f.contains(a) && f.contains(b));
+  if (plane) return plane.pathMm([a, b]);
+  return scale === null ? null : segment(a, b) * scale;
+}
+
+// ---- «Еталон стіни»: the photo read as if square-on -----------------------------------------------
+
+/**
+ * Four corners in order round the quadrilateral, starting at the top-left (smallest x + y): the master
+ * may tap them in any order. Sorting by angle round the centre never makes the sides cross.
+ */
+export function orderCorners(pts: readonly Pt[]): Pt[] {
+  const cx = pts.reduce((sum, p) => sum + p.x, 0) / pts.length;
+  const cy = pts.reduce((sum, p) => sum + p.y, 0) / pts.length;
+  const round = [...pts].sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+  let start = 0;
+  round.forEach((p, i) => { if (p.x + p.y < round[start].x + round[start].y) start = i; });
+  return [...round.slice(start), ...round.slice(0, start)];
+}
+
+/** A quadrilateral a wall's rectangle can be: four corners, every turn the same way, none on a line. */
+export function isConvexQuad(pts: readonly Pt[]): boolean {
+  if (pts.length !== 4) return false;
+  let sign = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % 4];
+    const c = pts[(i + 2) % 4];
+    const cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+    if (Math.abs(cross) < 1e-6) return false;
+    if (sign === 0) sign = Math.sign(cross);
+    else if (Math.sign(cross) !== sign) return false;
+  }
+  return true;
+}
+
+type M3 = [number, number, number, number, number, number, number, number, number];
+
+/** The projective map of the unit square's corners (0,0) (1,0) (1,1) (0,1) onto `q` (Heckbert, 1989). */
+function squareToQuad(q: readonly Pt[]): M3 {
+  const [p0, p1, p2, p3] = q;
+  const sx = p0.x - p1.x + p2.x - p3.x;
+  const sy = p0.y - p1.y + p2.y - p3.y;
+  if (Math.abs(sx) < 1e-9 && Math.abs(sy) < 1e-9) {
+    return [p1.x - p0.x, p2.x - p1.x, p0.x, p1.y - p0.y, p2.y - p1.y, p0.y, 0, 0, 1];
+  }
+  const dx1 = p1.x - p2.x;
+  const dx2 = p3.x - p2.x;
+  const dy1 = p1.y - p2.y;
+  const dy2 = p3.y - p2.y;
+  const den = dx1 * dy2 - dx2 * dy1;
+  const g = (sx * dy2 - dx2 * sy) / den;
+  const h = (dx1 * sy - sx * dy1) / den;
+  return [p1.x - p0.x + g * p1.x, p3.x - p0.x + h * p3.x, p0.x,
+    p1.y - p0.y + g * p1.y, p3.y - p0.y + h * p3.y, p0.y, g, h, 1];
+}
+
+function invert(m: M3): M3 {
+  const [a, b, c, d, e, f, g, h, i] = m;
+  return [e * i - f * h, c * h - b * i, b * f - c * e,
+    f * g - d * i, a * i - c * g, c * d - a * f,
+    d * h - e * g, b * g - a * h, a * e - b * d];
+}
+
+function apply(m: M3, p: Pt): Pt {
+  const w = m[6] * p.x + m[7] * p.y + m[8];
+  return { x: (m[0] * p.x + m[1] * p.y + m[2]) / w, y: (m[3] * p.x + m[4] * p.y + m[5]) / w };
+}
+
+/** A wall reference ready to measure on: photo pixels ↔ millimetres on that wall. */
+export type PlaneFrame = {
+  id: string;
+  widthMm: number;
+  heightMm: number;
+  /** A photo point → millimetres on the wall, from its top-left corner. */
+  toWall: (p: Pt) => Pt;
+  /** Millimetres on the wall → the photo point. */
+  toPhoto: (u: Pt) => Pt;
+  /** On the wall, or within a small margin of its edge (a cable run to the very corner). */
+  contains: (p: Pt) => boolean;
+  /** A broken line's length on the wall, in millimetres. */
+  pathMm: (pts: readonly Pt[]) => number;
+};
+
+/** On the wall within this share of its size past an edge still counts as on it: a cable run to the
+ *  wall's very corner overshoots it by a finger (seen in the browser check, 2026-12-12). */
+const PLANE_MARGIN = 0.1;
+
+/** The reference as a measuring frame — null until both sizes are typed and the corners make a quad. */
+export function planeFrame(it: PlaneItem): PlaneFrame | null {
+  if (it.widthMm === null || it.heightMm === null || !isConvexQuad(it.pts)) return null;
+  const W = it.widthMm;
+  const H = it.heightMm;
+  const fwd = squareToQuad(it.pts);
+  const back = invert(fwd);
+  const toWall = (p: Pt): Pt => { const u = apply(back, p); return { x: u.x * W, y: u.y * H }; };
+  const toPhoto = (u: Pt): Pt => apply(fwd, { x: u.x / W, y: u.y / H });
+  const contains = (p: Pt): boolean => {
+    const u = apply(back, p);
+    return Number.isFinite(u.x) && Number.isFinite(u.y)
+      && u.x >= -PLANE_MARGIN && u.x <= 1 + PLANE_MARGIN && u.y >= -PLANE_MARGIN && u.y <= 1 + PLANE_MARGIN;
+  };
+  const pathMm = (pts: readonly Pt[]): number => {
+    let sum = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const a = toWall(pts[i - 1]);
+      const b = toWall(pts[i]);
+      sum += Math.hypot(b.x - a.x, b.y - a.y);
+    }
+    return sum;
+  };
+  return { id: it.id, widthMm: W, heightMm: H, toWall, toPhoto, contains, pathMm };
+}
+
+/** Every wall reference on the layer that can measure, newest first (a later one drawn over wins). */
+export function planeFrames(layer: Pick<MarkupLayer, 'items'>): PlaneFrame[] {
+  const out: PlaneFrame[] = [];
+  for (let i = layer.items.length - 1; i >= 0; i--) {
+    const it = layer.items[i];
+    if (it.kind !== 'plane') continue;
+    const f = planeFrame(it);
+    if (f) out.push(f);
+  }
+  return out;
+}
+
+/** The grid drawn on a reference while it is picked: a step in round centimetres, about ten lines across. */
+export function planeGrid(f: PlaneFrame): { a: Pt; b: Pt }[] {
+  const longest = Math.max(f.widthMm, f.heightMm);
+  const step = [100, 200, 250, 500, 1000, 2000].find((s) => longest / s <= 12) ?? 5000;
+  const lines: { a: Pt; b: Pt }[] = [];
+  for (let x = step; x < f.widthMm - 1; x += step) lines.push({ a: f.toPhoto({ x, y: 0 }), b: f.toPhoto({ x, y: f.heightMm }) });
+  for (let y = step; y < f.heightMm - 1; y += step) lines.push({ a: f.toPhoto({ x: 0, y }), b: f.toPhoto({ x: f.widthMm, y }) });
+  return lines;
 }
 
 /** 7400 mm → «7,4 м»; a route is read in metres whatever unit the dimensions use. */
@@ -336,11 +523,12 @@ export type RouteTotal = { mm: number; estimated: boolean; routes: number; unkno
  */
 export function routeTotals(layer: Pick<MarkupLayer, 'items'>): Map<RouteType, RouteTotal> {
   const scale = mmPerPx(layer);
+  const planes = planeFrames(layer);
   const found = new Map<RouteType, RouteTotal>();
   for (const it of layer.items) {
     if (it.kind !== 'route') continue;
     const t = found.get(it.type) ?? { mm: 0, estimated: false, routes: 0, unknown: 0, color: it.color };
-    const len = routeLength(it, scale);
+    const len = routeLength(it, scale, planes);
     found.set(it.type, len
       ? { ...t, mm: t.mm + len.mm, estimated: t.estimated || len.estimated, routes: t.routes + 1 }
       : { ...t, routes: t.routes + 1, unknown: t.unknown + 1 });

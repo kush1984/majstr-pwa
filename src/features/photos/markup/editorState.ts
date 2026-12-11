@@ -13,6 +13,9 @@ import {
   POINT_TYPE_COLOR,
   ROUTE_TYPE_COLOR,
   mmPerPx,
+  orderCorners,
+  planeFrames,
+  routeLength,
   snapAxis,
 } from './markupModel.ts';
 import { aim } from './markupAim.ts';
@@ -31,13 +34,14 @@ import { hitTest } from './markupScene.ts';
  * <p>A route corner placed on a point lands ON it — a cable runs to the socket, not next to it. Where a
  * crosshair element lands is `aim` (guides to what is placed, «Рівно» on a route's legs).</p>
  */
-export type Tool = 'dim' | 'opening' | 'point' | 'label' | 'route';
+export type Tool = 'dim' | 'opening' | 'point' | 'label' | 'route' | 'plane';
 
 export type Panel =
   | null
   | { kind: 'dim'; id: string }
   | { kind: 'opening'; id: string }
   | { kind: 'route'; id: string }
+  | { kind: 'plane'; id: string }
   | { kind: 'label'; id: string | null; p: Pt }
   | { kind: 'more' }
   | { kind: 'feedback' };
@@ -51,7 +55,8 @@ export interface EditorState {
   armed: boolean;
   /** The first tap of a two-tap tool, waiting for its second. */
   pending: Pt | null;
-  /** The corners of a route being drawn; null = none under way. */
+  /** The corners of a route — or of a wall reference («Еталон стіни») — being placed; null = none under
+   *  way. One field for both, so «↶», «Скасувати початок» and «Готово» treat them alike. */
   route: Pt[] | null;
   selectedId: string | null;
   pointType: PointType;
@@ -76,7 +81,7 @@ export type EditorAction =
   /** A point at the crosshair (the point tool), or a label's place (opens its words). */
   | { type: 'placeAt'; p: Pt; tolerance: number; id: string }
   /** A route corner at the crosshair; on a point it lands ON the point. */
-  | { type: 'routeAdd'; p: Pt; tolerance: number }
+  | { type: 'routeAdd'; p: Pt; tolerance: number; id?: string }
   /** Back to VIEW: the armed tool is put down, a half-drawn element dropped. */
   | { type: 'disarm' }
   /** `source` = 'laser' when the electronic tape sent it (see markupModel); the keypad omits it. */
@@ -84,6 +89,8 @@ export type EditorAction =
   | { type: 'setRoute'; id: string; mm: number | null; source?: ValueSource }
   | { type: 'finishRoute'; id: string }
   | { type: 'setOpening'; id: string; widthMm: number | null; heightMm: number | null; count: number }
+  /** A wall reference's real size; `id` = the new reference when the fourth corner places it. */
+  | { type: 'setPlane'; id: string; widthMm: number | null; heightMm: number | null }
   | { type: 'setLabel'; id: string | null; p: Pt; text: string; newId: string }
   | { type: 'deleteSelected' }
   | { type: 'setColor'; color: MarkupColor }
@@ -153,7 +160,8 @@ function panelFor(it: MarkupItem): Panel {
     : it.kind === 'opening' ? { kind: 'opening', id: it.id }
       : it.kind === 'route' ? { kind: 'route', id: it.id }
         : it.kind === 'label' ? { kind: 'label', id: it.id, p: it.p }
-          : null;
+          : it.kind === 'plane' ? { kind: 'plane', id: it.id }
+            : null;
 }
 
 /** The crosshair's button: a point of the chosen type, or the place of a new label. */
@@ -166,7 +174,24 @@ function placeAt(s: EditorState, raw: Pt, tolerance: number, id: string): Editor
   return { ...commit(s, withItems(s.layer, [...s.layer.items, item])), selectedId: null };
 }
 
-function routeAdd(s: EditorState, raw: Pt, tolerance: number): EditorState {
+/**
+ * A wall reference's corner at the crosshair. The fourth places it — corners put in round order from the
+ * top-left whatever order he tapped — and asks for its real width × height.
+ */
+function planeCornerAdd(s: EditorState, raw: Pt, tolerance: number, id: string): EditorState {
+  if (s.layer.items.length >= MAX_ITEMS) return s;
+  const { p } = aim(s.layer, s.route, raw, tolerance, { straight: false, corner: false });
+  const corners = s.route ?? [];
+  if (corners.some((q) => near(q, p, tolerance))) return s; // one corner twice is not a rectangle
+  const next = [...corners, p];
+  if (next.length < 4) return { ...s, route: next, selectedId: null, panel: null };
+  const item: MarkupItem = { id, kind: 'plane', pts: orderCorners(next), widthMm: null, heightMm: null, color: s.color ?? 'green' };
+  const placed = commit(s, withItems(s.layer, [...s.layer.items, item]));
+  return { ...placed, route: null, armed: false, selectedId: id, panel: { kind: 'plane', id } };
+}
+
+function routeAdd(s: EditorState, raw: Pt, tolerance: number, id?: string): EditorState {
+  if (s.tool === 'plane') return id ? planeCornerAdd(s, raw, tolerance, id) : s;
   if (s.tool !== 'route') return s;
   const { p } = aim(s.layer, s.route, raw, tolerance, { straight: s.straight, corner: true });
   if (!s.route) return { ...s, route: [p], selectedId: null, panel: null };
@@ -182,8 +207,8 @@ function finishRoute(s: EditorState, id: string): EditorState {
   const item: MarkupItem = { id, kind: 'route', type: s.routeType, pts, mm: null, source: 'manual',
     color: s.color ?? ROUTE_TYPE_COLOR[s.routeType] };
   const next = commit(s, withItems(s.layer, [...s.layer.items, item]));
-  // With a typed dimension on the photo the length is already estimated; without one, ask for it.
-  const panel: Panel = mmPerPx(next.layer) === null ? { kind: 'route', id } : null;
+  // With a typed dimension (or a wall reference under it) the length is already estimated; without, ask.
+  const panel: Panel = routeLength(item, mmPerPx(next.layer), planeFrames(next.layer)) === null ? { kind: 'route', id } : null;
   return { ...next, route: null, armed: false, selectedId: id, panel };
 }
 
@@ -194,7 +219,7 @@ export function editorReducer(s: EditorState, a: EditorAction): EditorState {
     case 'placeAt':
       return placeAt(s, a.p, a.tolerance, a.id);
     case 'routeAdd':
-      return routeAdd(s, a.p, a.tolerance);
+      return routeAdd(s, a.p, a.tolerance, a.id);
     case 'disarm':
       return { ...s, armed: false, pending: null, route: null };
     case 'movePending':
@@ -212,7 +237,7 @@ export function editorReducer(s: EditorState, a: EditorAction): EditorState {
         ...s,
         layer: replaceItem(s.layer, a.id, (it) => {
           if (it.kind === 'point' || it.kind === 'label') return { ...it, p: a.p };
-          if (it.kind === 'route') {
+          if (it.kind === 'route' || it.kind === 'plane') {
             return typeof a.part === 'number' && a.part < it.pts.length
               ? { ...it, pts: it.pts.map((q, i) => (i === a.part ? a.p : q)) }
               : it;
@@ -251,6 +276,13 @@ export function editorReducer(s: EditorState, a: EditorAction): EditorState {
         panel: null,
         selectedId: null,
       };
+    case 'setPlane': {
+      const it = s.layer.items.find((i) => i.id === a.id);
+      if (!it || it.kind !== 'plane') return { ...s, panel: null };
+      const next = it.widthMm === a.widthMm && it.heightMm === a.heightMm ? s
+        : commit(s, replaceItem(s.layer, a.id, (i) => (i.kind === 'plane' ? { ...i, widthMm: a.widthMm, heightMm: a.heightMm } : i)));
+      return { ...next, panel: null, selectedId: null };
+    }
     case 'setLabel': {
       const text = a.text.trim();
       if (a.id) {

@@ -204,8 +204,8 @@ describe('drawing a route', () => {
 });
 
 describe('a layer with routes is version 2', () => {
-  it('an older layer is read as this version, so the app saves back what it understands', () => {
-    expect(MARKUP_VERSION).toBe(2);
+  it('an older layer is read as 2, so the app saves back what it understands — and 3 only with a wall reference', () => {
+    expect(MARKUP_VERSION).toBe(3);
     expect(parseLayer({ v: 1, w: 10, h: 10, items: [] })?.v).toBe(2);
     expect(emptyLayer(10, 10).v).toBe(2);
   });
