@@ -341,6 +341,7 @@ export default function PhotoMarkupPage() {
       {/* One question for every way out: the ✕, and Android's «Назад» / a swipe (the blocker). */}
       <ConfirmDialog
         open={leaving || blocker.state === 'blocked'}
+        history={blocker.state !== 'blocked'}
         title={t('markup.leaveTitle')}
         message={t('markup.leaveMessage')}
         confirmLabel={t('markup.leaveConfirm')}

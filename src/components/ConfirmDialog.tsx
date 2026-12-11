@@ -11,6 +11,7 @@ export function ConfirmDialog({
   loading = false,
   onConfirm,
   onClose,
+  history,
 }: {
   open: boolean;
   title: string;
@@ -19,10 +20,12 @@ export function ConfirmDialog({
   loading?: boolean;
   onConfirm: () => void;
   onClose: () => void;
+  /** See `Modal`'s `history` — off for the question a blocked «Назад» raises. */
+  history?: boolean;
 }) {
   const { t } = useTranslation();
   return (
-    <Modal open={open} onClose={onClose} title={title}>
+    <Modal open={open} onClose={onClose} title={title} history={history}>
       <p className="mb-5 text-sm text-muted">{message}</p>
       <div className="flex gap-2">
         <Button variant="secondary" fullWidth onClick={onClose}>

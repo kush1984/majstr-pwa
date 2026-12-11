@@ -1412,6 +1412,7 @@ export function ActEditorPage() {
       {/* Unsaved edits + an in-app back/swipe → an explicit choice instead of silent loss. */}
       <ConfirmDialog
         open={leaveBlocker.state === 'blocked'}
+        history={false}
         title={t('acts.leaveTitle')}
         message={isNew ? t('acts.leaveNewText') : t('acts.leaveText')}
         confirmLabel={t('acts.leaveConfirm')}

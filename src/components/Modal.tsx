@@ -50,6 +50,7 @@ export function Modal({
   dismissable = true,
   mask = true,
   fill = false,
+  history = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -75,6 +76,13 @@ export function Modal({
    * as a column, so a list inside can take the height that is left.
    */
   fill?: boolean;
+  /**
+   * Give the sheet its own history entry, so system «Назад» closes it (the default). OFF for the
+   * leave-guard question a blocked «Назад» raises: the router puts the screen back with a
+   * `history.go(1)` that lands later, and an entry pushed before it lands is written over the
+   * PREVIOUS screen's — «Скасувати» then left the screen anyway (2026-12-04).
+   */
+  history?: boolean;
 }) {
   const { t } = useTranslation();
   const panel = useRef<HTMLDivElement>(null);
@@ -85,8 +93,8 @@ export function Modal({
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   // Callers pass an inline `onClose`; the history entry must live as long as the modal is OPEN,
   // not as long as one render's callback, so it reads the latest one through a ref.
-  const latest = useRef({ onClose, dismissable });
-  useEffect(() => { latest.current = { onClose, dismissable }; }, [onClose, dismissable]);
+  const latest = useRef({ onClose, dismissable, history });
+  useEffect(() => { latest.current = { onClose, dismissable, history }; }, [onClose, dismissable, history]);
 
   // Toasts move to the top while a sheet is open (lib/openSheets.ts).
   useEffect(() => (open ? holdSheetOpen() : undefined), [open]);
@@ -95,6 +103,7 @@ export function Modal({
     if (!open) return;
     edited.current.clear();
     setConfirmDiscard(false);
+    if (!latest.current.history) return;
     const id = openModalEntry(() => {
       if (!latest.current.dismissable || hasUnsaved(edited.current)) {
         restoreModalEntry(id);
