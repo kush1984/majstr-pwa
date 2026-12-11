@@ -24,12 +24,16 @@ import {
 } from './markupModel.ts';
 import { COLOR_HEX, type SceneLabels, type Stamp, buildScene, canvasMeasure, drawScene, footerHeight, grabTest, nearestEnd } from './markupScene.ts';
 import { MarkupKeypad } from './MarkupKeypad.tsx';
-import { keepRouteType } from './routePrefs.ts';
+import { keepRouteType, keepStraight, startingStraight } from './routePrefs.ts';
+import { aim, type Aim } from './markupAim.ts';
 
 /**
  * The full-screen markup editor (photo-markup, step 1). One canvas, the photo and its layer drawn in
  * PHOTO pixels under a view transform. One finger: a tap places, a press on a point or a line's end
- * drags it, a swipe moves the photo, a hold places precisely with the loupe; two fingers zoom.
+ * drags it, a swipe moves the photo, a hold places precisely with the loupe; two fingers zoom. Points,
+ * routes and labels go at the CROSSHAIR: a press on it drags the crosshair (the loupe shows what is under
+ * it, the photo scrolls at the edges), a press elsewhere moves the photo, «＋» places (owner, 2026-12-12).
+ * With a mouse the crosshair follows the pointer and a click places.
  *
  * <p>Everything a master does mid-photo happens in a short panel at the bottom — never a dialog over
  * the picture: the keypad leaves the photo visible above it, so he types the number while looking at
@@ -43,6 +47,12 @@ const FINGER_PX = 28;
 const HANDLE_PX = 22;
 const LOUPE_PX = 132;
 const LOUPE_ZOOM = 2.5;
+/** A press this close to the crosshair grabs it (css px) — a thumb finds it at 375 px. */
+const CROSS_GRAB_PX = 30;
+/** The crosshair keeps this far from the canvas's edges (css px). */
+const CROSS_MARGIN_PX = 24;
+/** Dragged within this of an edge, the photo scrolls under the crosshair (css px). */
+const EDGE_SCROLL_PX = 44;
 /** A finger that moved less than this is still a tap (css px). */
 const SLOP_PX = 8;
 
@@ -56,6 +66,8 @@ type Gesture =
   | { kind: 'pan'; pointerId: number; start: Pt; view0: View }
   | { kind: 'drag'; pointerId: number; id: string; part: DragPart }
   | { kind: 'dragPending'; pointerId: number }
+  /** The crosshair itself, dragged; `offset` = where the finger took it. */
+  | { kind: 'cross'; pointerId: number; start: Pt; offset: Pt; moved: boolean }
   | { kind: 'pinch'; d0: number; mid0: Pt; view0: View };
 
 export type MarkupEditorResult = { layer: MarkupLayer; hiddenWorks: boolean };
@@ -106,9 +118,11 @@ export function PhotoMarkupEditor({
 }) {
   const { t } = useTranslation();
   const [state, dispatch] = useReducer(editorReducer, undefined,
-    () => initialState(initialDraft?.layer ?? initialLayer, initialDraft?.hidden ?? initialHidden, initialRouteType));
-  // The kind he draws in is kept for the next photo.
+    () => initialState(initialDraft?.layer ?? initialLayer, initialDraft?.hidden ?? initialHidden, initialRouteType,
+      startingStraight()));
+  // The kind he draws in, and «Рівно», are kept for the next photo.
   useEffect(() => { keepRouteType(state.routeType); }, [state.routeType]);
+  useEffect(() => { keepStraight(state.straight); }, [state.straight]);
   const stateRef = useRef<EditorState>(state);
   stateRef.current = state;
 
@@ -178,7 +192,8 @@ export function PhotoMarkupEditor({
   }, [fit]);
 
   // ---- drawing ------------------------------------------------------------
-  const paint = useCallback((ctx: CanvasRenderingContext2D, dpr: number, v: View, w: number, h: number, s: EditorState, cursor: Pt | null) => {
+  const paint = useCallback((ctx: CanvasRenderingContext2D, dpr: number, v: View, w: number, h: number, s: EditorState,
+    cursor: Pt | null, aimed: Aim | null = null) => {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#0b0f14';
     ctx.fillRect(0, 0, w * dpr, h * dpr);
@@ -236,6 +251,49 @@ export function PhotoMarkupEditor({
         ctx.stroke();
       }
     }
+    // What the crosshair lines up with: a dashed guide from that element to the spot.
+    if (aimed && (aimed.guideX || aimed.guideY)) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = 1.5 / v.scale;
+      ctx.setLineDash([6 / v.scale, 5 / v.scale]);
+      ctx.beginPath();
+      if (aimed.guideX) { ctx.moveTo(aimed.guideX.x, aimed.guideX.y); ctx.lineTo(aimed.p.x, aimed.p.y); }
+      if (aimed.guideY) { ctx.moveTo(aimed.guideY.x, aimed.guideY.y); ctx.lineTo(aimed.p.x, aimed.p.y); }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // Where «＋» will actually land — with «Рівно» or a guide it is not always under the crosshair.
+    if (aimed) {
+      ctx.fillStyle = '#f97316';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2 / v.scale;
+      ctx.beginPath();
+      ctx.arc(aimed.p.x, aimed.p.y, 6 / v.scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    // The leg being laid, in metres while it is laid — only when the photo has a scale (a typed size).
+    const scaleMm = s.route && cursor ? mmPerPx(s.layer) : null;
+    if (s.route && cursor && scaleMm !== null) {
+      const last = s.route[s.route.length - 1];
+      const leg = Math.hypot(cursor.x - last.x, cursor.y - last.y) * scaleMm;
+      const text = `≈ ${formatMetres(leg)}`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.font = '700 14px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+      const tw = ctx.measureText(text).width;
+      const sx = cursor.x * v.scale + v.tx + 18;
+      const sy = cursor.y * v.scale + v.ty - 30;
+      const bx = Math.max(4, Math.min(w - tw - 16, sx));
+      const by = Math.max(4, sy);
+      ctx.fillStyle = 'rgba(11,15,20,0.85)';
+      ctx.beginPath();
+      ctx.roundRect?.(bx, by, tw + 12, 24, 8);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, bx + 6, by + 12);
+      ctx.setTransform(dpr * v.scale, 0, 0, dpr * v.scale, dpr * v.tx, dpr * v.ty);
+    }
     // The first tap of a two-tap tool, and a guide to where the second will land.
     if (s.pending) {
       const r = 10 / v.scale;
@@ -267,9 +325,14 @@ export function PhotoMarkupEditor({
     if (canvas.height !== Math.round(size.h * dpr)) canvas.height = Math.round(size.h * dpr);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    const id = requestAnimationFrame(() => paint(ctx, dpr, viewRef.current, size.w, size.h, state, hover?.photo ?? null));
+    const id = requestAnimationFrame(() => {
+      const aimed = crossAim(state);
+      paint(ctx, dpr, viewRef.current, size.w, size.h, state, hover?.photo ?? (state.route ? aimed?.p ?? null : null), aimed);
+    });
     return () => cancelAnimationFrame(id);
-  }, [state, size, frame, hover, paint]);
+    // crossAim reads refs and the size/overlay this effect already follows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, size, frame, hover, paint, overlayH]);
 
   // The loupe: the spot under the finger, magnified, ABOVE the finger (Shift, CHI 2007 — ~22 mm over the
   // touch); near the top edge it moves to the side away from the finger. The finger never covers the point.
@@ -403,6 +466,13 @@ export function PhotoMarkupEditor({
     const photo = toPhoto(screen);
     const s = stateRef.current;
     snapped.current = null;
+    if (usesCrosshair(s)) {
+      const c = crosshairScreen();
+      if (Math.hypot(screen.x - c.x, screen.y - c.y) <= CROSS_GRAB_PX) {
+        gesture.current = { kind: 'cross', pointerId: e.pointerId, start: screen, offset: { x: c.x - screen.x, y: c.y - screen.y }, moved: false };
+        return;
+      }
+    }
     // Only the SELECTED element's ends move (Procore, ImageMeter): a press on anything else never shifts
     // it by accident. The half-drawn first end of a size moves too.
     const onPending = Boolean(s.pending) && Math.hypot(photo.x - s.pending!.x, photo.y - s.pending!.y) <= tolerance();
@@ -416,7 +486,14 @@ export function PhotoMarkupEditor({
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!pointers.current.has(e.pointerId)) return;
+    if (!pointers.current.has(e.pointerId)) {
+      // A mouse with no button down: the crosshair follows it, so the route's leg follows the mouse.
+      if (e.pointerType === 'mouse' && usesCrosshair(stateRef.current) && !stateRef.current.panel) {
+        crossRef.current = clampCross(local(e));
+        setFrame((f) => f + 1);
+      }
+      return;
+    }
     pointers.current.set(e.pointerId, local(e));
     const g = gesture.current;
     if (!g) return;
@@ -438,6 +515,15 @@ export function PhotoMarkupEditor({
     if (e.pointerId !== g.pointerId) return;
     const screen = local(e);
     const s = stateRef.current;
+    if (g.kind === 'cross') {
+      if (!g.moved && Math.hypot(screen.x - g.start.x, screen.y - g.start.y) <= SLOP_PX) return;
+      if (!g.moved) {
+        gesture.current = { ...g, moved: true };
+        startEdgeScroll();
+      }
+      moveCross({ x: screen.x + g.offset.x, y: screen.y + g.offset.y });
+      return;
+    }
     if (g.kind === 'press') {
       const moved = Math.hypot(screen.x - g.start.x, screen.y - g.start.y) > SLOP_PX;
       if (!moved) return;
@@ -481,8 +567,24 @@ export function PhotoMarkupEditor({
       if (pointers.current.size === 0) gesture.current = null;
       return;
     }
+    if (g?.kind === 'cross') {
+      stopEdgeScroll();
+      // A click ON the crosshair with a mouse places there, as a click anywhere does.
+      if (!g.moved && e.pointerType === 'mouse' && e.type === 'pointerup') placeAtCrosshair();
+      gesture.current = null;
+      setHover(null);
+      return;
+    }
     if (g && e.pointerId === g.pointerId && had === 1 && e.type === 'pointerup') {
       const s = stateRef.current;
+      if (g.kind === 'press' && !g.onPending && !g.grab && e.pointerType === 'mouse' && usesCrosshair(s) && !s.panel) {
+        // A mouse hides nothing it points at: a click is the place (the crosshair is already there).
+        crossRef.current = clampCross(local(e));
+        placeAtCrosshair();
+        gesture.current = null;
+        setHover(null);
+        return;
+      }
       if (g.kind === 'draw') {
         // The release is the second end of the stroke.
         const before = s;
@@ -501,8 +603,73 @@ export function PhotoMarkupEditor({
     setHover(null);
   };
 
-  /** The crosshair's spot, in photo pixels: the middle of what the canvas shows above the bottom bars. */
-  const crosshairScreen = (): Pt => ({ x: size.w / 2, y: Math.max(40, (size.h - overlayH) / 2) });
+  /**
+   * The crosshair, on the screen: where he dragged it (it stays there, it does not jump back), else the
+   * middle of what the canvas shows above the bottom bars. Always kept inside that area.
+   */
+  const crossRef = useRef<Pt | null>(null);
+  const clampCross = (p: Pt): Pt => ({
+    x: Math.max(CROSS_MARGIN_PX, Math.min(size.w - CROSS_MARGIN_PX, p.x)),
+    y: Math.max(CROSS_MARGIN_PX, Math.min(Math.max(CROSS_MARGIN_PX, size.h - overlayH - CROSS_MARGIN_PX), p.y)),
+  });
+  const crosshairScreen = (): Pt => clampCross(crossRef.current ?? { x: size.w / 2, y: Math.max(40, (size.h - overlayH) / 2) });
+  /** Where «＋» would land now — the same `aim` the reducer applies, for the preview and the guides. */
+  const crossAim = (s: EditorState): Aim | null => {
+    if (!usesCrosshair(s) || s.panel || readOnly || size.w === 0) return null;
+    return aim(s.layer, s.tool === 'route' ? s.route : null, toPhoto(crosshairScreen()), tolerance(),
+      { straight: s.straight, corner: s.tool === 'route' });
+  };
+  const showCrossLoupe = () => {
+    const a = crossAim(stateRef.current);
+    if (a) setHover({ photo: a.p, screen: crosshairScreen() });
+  };
+  /**
+   * Dragged near an edge, the photo scrolls under the crosshair — or a long route could not be laid
+   * without letting go. Faster the nearer the edge; stops where the photo ends.
+   */
+  const edgeRef = useRef<Pt | null>(null);
+  const edgeFrame = useRef<number | null>(null);
+  const moveCross = (wanted: Pt) => {
+    crossRef.current = clampCross(wanted);
+    edgeRef.current = wanted;
+    showCrossLoupe();
+  };
+  const stopEdgeScroll = () => {
+    if (edgeFrame.current !== null) cancelAnimationFrame(edgeFrame.current);
+    edgeFrame.current = null;
+    edgeRef.current = null;
+  };
+  const startEdgeScroll = () => {
+    const step = () => {
+      const want = edgeRef.current;
+      if (want) {
+        const bottom = Math.max(CROSS_MARGIN_PX, size.h - overlayH - CROSS_MARGIN_PX);
+        const push = (v: number, lo: number, hi: number) =>
+          v < lo + EDGE_SCROLL_PX ? -(lo + EDGE_SCROLL_PX - v) : v > hi - EDGE_SCROLL_PX ? v - (hi - EDGE_SCROLL_PX) : 0;
+        const speed = (d: number) => Math.sign(d) * Math.min(14, Math.abs(d) * 0.25);
+        let dx = speed(push(want.x, CROSS_MARGIN_PX, size.w - CROSS_MARGIN_PX));
+        let dy = speed(push(want.y, CROSS_MARGIN_PX, bottom));
+        // Not past the photo's own edge.
+        const under = toPhoto(crosshairScreen());
+        const { layer } = stateRef.current;
+        if ((dx < 0 && under.x <= 0) || (dx > 0 && under.x >= layer.w)) dx = 0;
+        if ((dy < 0 && under.y <= 0) || (dy > 0 && under.y >= layer.h)) dy = 0;
+        if (dx || dy) {
+          const v = viewRef.current;
+          viewRef.current = { ...v, tx: v.tx - dx, ty: v.ty - dy };
+          zoomedRef.current = true;
+          showCrossLoupe();
+          setFrame((f) => f + 1);
+        }
+      }
+      edgeFrame.current = requestAnimationFrame(step);
+    };
+    stopEdgeScroll();
+    edgeFrame.current = requestAnimationFrame(step);
+  };
+  useEffect(() => () => {
+    if (edgeFrame.current !== null) cancelAnimationFrame(edgeFrame.current);
+  }, []);
   const placeAtCrosshair = () => {
     const before = stateRef.current;
     const p = toPhoto(crosshairScreen());
@@ -634,6 +801,8 @@ export function PhotoMarkupEditor({
           {usesCrosshair(state) && !state.panel && !readOnly && (
             <div aria-hidden className="pointer-events-none absolute z-10"
               style={{ left: crosshairScreen().x - 22, top: crosshairScreen().y - 22, width: 44, height: 44 }}>
+              {/* The ring says «grab me»: a press inside it drags the crosshair, outside it the photo. */}
+              <span className="absolute -inset-2 rounded-full border-2 border-white/40" />
               <span className="absolute left-1/2 top-0 h-full w-[2px] -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.6)]" />
               <span className="absolute left-0 top-1/2 h-[2px] w-full -translate-y-1/2 bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.6)]" />
               <span className="absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#f97316]" />
@@ -724,6 +893,12 @@ export function PhotoMarkupEditor({
                   </button>
                 ))}
               </div>
+              <button type="button" aria-pressed={state.straight}
+                onClick={() => dispatch({ type: 'setStraight', straight: !state.straight })}
+                className={cn('mr-2 flex min-h-11 flex-shrink-0 items-center gap-1 rounded-full border px-3 text-sm font-semibold',
+                  state.straight ? 'border-white bg-white text-[#0b0f14]' : 'border-white/25 text-white/90')}>
+                {t('markup.route.straight')}
+              </button>
             </div>
           )}
           {/* A label at the crosshair. */}

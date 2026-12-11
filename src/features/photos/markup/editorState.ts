@@ -15,6 +15,7 @@ import {
   mmPerPx,
   snapAxis,
 } from './markupModel.ts';
+import { aim } from './markupAim.ts';
 import { hitTest } from './markupScene.ts';
 
 /**
@@ -27,7 +28,8 @@ import { hitTest } from './markupScene.ts';
  * a dot. «+ Розмір» re-arms the last tool. Points, labels and route corners are placed at the screen's
  * CROSSHAIR with a button (`placeAt`, `routeAdd`), so those tools stay armed: no tap places them.</p>
  *
- * <p>A route corner placed on a point lands ON it — a cable runs to the socket, not next to it.</p>
+ * <p>A route corner placed on a point lands ON it — a cable runs to the socket, not next to it. Where a
+ * crosshair element lands is `aim` (guides to what is placed, «Рівно» on a route's legs).</p>
  */
 export type Tool = 'dim' | 'opening' | 'point' | 'label' | 'route';
 
@@ -57,6 +59,8 @@ export interface EditorState {
   routeType: RouteType;
   /** A colour the master picked for what he draws next; null = each tool's own colour. */
   color: MarkupColor | null;
+  /** «Рівно»: every route leg strictly level or plumb (owner, 2026-12-12). Kept on this phone. */
+  straight: boolean;
   panel: Panel;
   hiddenWorks: boolean;
 }
@@ -87,6 +91,7 @@ export type EditorAction =
   | { type: 'setPointType'; pointType: PointType }
   /** No `id` = for the next route; an `id` = retype that route (its colour follows). */
   | { type: 'setRouteType'; routeType: RouteType; id?: string }
+  | { type: 'setStraight'; straight: boolean }
   | { type: 'setUnit'; unit: MarkupUnit }
   | { type: 'setSize'; size: MarkSize }
   | { type: 'toggleHidden' }
@@ -98,9 +103,10 @@ export type DragPart = 'a' | 'b' | 'p' | number;
 
 const HISTORY = 60;
 
-export function initialState(layer: MarkupLayer, hiddenWorks: boolean, routeType: RouteType = 'sockets'): EditorState {
+export function initialState(layer: MarkupLayer, hiddenWorks: boolean, routeType: RouteType = 'sockets',
+  straight = false): EditorState {
   return { layer, past: [], tool: 'dim', armed: false, pending: null, route: null, selectedId: null, pointType: 'socket',
-    routeType, color: null, panel: null, hiddenWorks };
+    routeType, color: null, straight, panel: null, hiddenWorks };
 }
 
 function commit(s: EditorState, layer: MarkupLayer): EditorState {
@@ -151,31 +157,23 @@ function panelFor(it: MarkupItem): Panel {
 }
 
 /** The crosshair's button: a point of the chosen type, or the place of a new label. */
-function placeAt(s: EditorState, p: Pt, id: string): EditorState {
+function placeAt(s: EditorState, raw: Pt, tolerance: number, id: string): EditorState {
   if (s.layer.items.length >= MAX_ITEMS) return s;
+  const { p } = aim(s.layer, null, raw, tolerance, { straight: false, corner: false });
   if (s.tool === 'label') return { ...s, selectedId: null, panel: { kind: 'label', id: null, p } };
   if (s.tool !== 'point') return s;
   const item: MarkupItem = { id, kind: 'point', p, type: s.pointType, color: s.color ?? POINT_TYPE_COLOR[s.pointType] };
   return { ...commit(s, withItems(s.layer, [...s.layer.items, item])), selectedId: null };
 }
 
-function routeAdd(s: EditorState, p: Pt, tolerance: number): EditorState {
+function routeAdd(s: EditorState, raw: Pt, tolerance: number): EditorState {
   if (s.tool !== 'route') return s;
-  const onPoint = pointUnder(s.layer, p, tolerance);
-  if (!s.route) return { ...s, route: [onPoint ?? p], selectedId: null, panel: null };
+  const { p } = aim(s.layer, s.route, raw, tolerance, { straight: s.straight, corner: true });
+  if (!s.route) return { ...s, route: [p], selectedId: null, panel: null };
   if (s.route.length >= MAX_ROUTE_POINTS) return s;
   const last = s.route[s.route.length - 1];
-  const next = onPoint ?? snapAxis(last, p);
-  if (near(last, next, tolerance)) return s; // the same spot twice is not a corner
-  return { ...s, route: [...s.route, next] };
-}
-
-function pointUnder(layer: MarkupLayer, p: Pt, tolerance: number): Pt | null {
-  for (let i = layer.items.length - 1; i >= 0; i--) {
-    const it = layer.items[i];
-    if (it.kind === 'point' && near(it.p, p, tolerance)) return it.p;
-  }
-  return null;
+  if (near(last, p, tolerance)) return s; // the same spot twice is not a corner
+  return { ...s, route: [...s.route, p] };
 }
 
 function finishRoute(s: EditorState, id: string): EditorState {
@@ -194,7 +192,7 @@ export function editorReducer(s: EditorState, a: EditorAction): EditorState {
     case 'tap':
       return tap(s, a.p, a.tolerance, a.id);
     case 'placeAt':
-      return placeAt(s, a.p, a.id);
+      return placeAt(s, a.p, a.tolerance, a.id);
     case 'routeAdd':
       return routeAdd(s, a.p, a.tolerance);
     case 'disarm':
@@ -282,6 +280,8 @@ export function editorReducer(s: EditorState, a: EditorAction): EditorState {
     case 'setPointType':
       // A colour picked by hand stays; otherwise each type brings its own (a socket is electrics).
       return { ...s, pointType: a.pointType, tool: 'point', armed: true, pending: null, route: null };
+    case 'setStraight':
+      return { ...s, straight: a.straight };
     case 'setRouteType':
       if (a.id) {
         return {

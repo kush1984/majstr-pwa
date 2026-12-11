@@ -27,3 +27,22 @@ export function keepRouteType(type: RouteType): void {
     // Private mode: next time he picks again.
   }
 }
+
+const STRAIGHT_KEY = 'majstr.markup.straight.v1';
+
+/** «Рівно» stays as he left it on this phone; off until he turns it on (owner, 2026-12-12). */
+export function startingStraight(): boolean {
+  try {
+    return localStorage.getItem(STRAIGHT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function keepStraight(on: boolean): void {
+  try {
+    localStorage.setItem(STRAIGHT_KEY, on ? '1' : '0');
+  } catch {
+    // Private mode: off again next time.
+  }
+}

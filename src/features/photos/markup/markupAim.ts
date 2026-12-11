@@ -1,0 +1,79 @@
+import { snapAxis, type MarkupLayer, type Pt } from './markupModel.ts';
+
+/**
+ * Where the crosshair's «＋» actually lands, and what the screen shows before it does — ONE function for
+ * both, so the preview never promises a spot the button then misses (owner, 2026-12-12).
+ *
+ * <p>In order: a route corner on a point within a finger lands ON it (a cable to a socket); otherwise the
+ * spot lines up with any element already placed within a third of a finger, on each axis — the dashed
+ * guides of Figma / PowerPoint, so two sockets end at one height on a slightly crooked photo; then a
+ * route's leg from its last corner is levelled — strictly with «Рівно» (AutoCAD's ortho), softly within
+ * 6° without it. Weak on purpose: ImageMeter warns a strong snap jumps to the wrong place.</p>
+ */
+export type Aim = {
+  p: Pt;
+  /** The route corner landed on a point. */
+  onPoint: boolean;
+  /** The element the spot lines up with vertically (same x) / horizontally (same y), for its guide. */
+  guideX: Pt | null;
+  guideY: Pt | null;
+};
+
+/** A guide catches within this share of the finger's tolerance. */
+const GUIDE_SHARE = 1 / 3;
+
+/** Everything a guide lines up with: points, route corners, the ends of sizes and openings, labels, and
+ *  the corners of the route under way. */
+function anchors(layer: MarkupLayer, route: Pt[] | null): Pt[] {
+  const out: Pt[] = [];
+  for (const it of layer.items) {
+    if (it.kind === 'point' || it.kind === 'label') out.push(it.p);
+    else if (it.kind === 'route') out.push(...it.pts);
+    else { out.push(it.a, it.b); }
+  }
+  if (route) out.push(...route);
+  return out;
+}
+
+export function aim(layer: MarkupLayer, route: Pt[] | null, raw: Pt, tolerance: number,
+  opts: { straight: boolean; corner: boolean }): Aim {
+  if (opts.corner) {
+    for (let i = layer.items.length - 1; i >= 0; i--) {
+      const it = layer.items[i];
+      if (it.kind === 'point' && Math.hypot(it.p.x - raw.x, it.p.y - raw.y) < tolerance) {
+        return { p: it.p, onPoint: true, guideX: null, guideY: null };
+      }
+    }
+  }
+  const catchPx = tolerance * GUIDE_SHARE;
+  let x = raw.x;
+  let y = raw.y;
+  let guideX: Pt | null = null;
+  let guideY: Pt | null = null;
+  let bestX = catchPx;
+  let bestY = catchPx;
+  for (const a of anchors(layer, route)) {
+    const dx = Math.abs(a.x - raw.x);
+    const dy = Math.abs(a.y - raw.y);
+    // Not the spot itself: a guide is about lining up with something ELSEWHERE on the photo.
+    if (dx <= bestX && dy > catchPx) { bestX = dx; x = a.x; guideX = a; }
+    if (dy <= bestY && dx > catchPx) { bestY = dy; y = a.y; guideY = a; }
+  }
+  const last = opts.corner && route?.length ? route[route.length - 1] : null;
+  if (last) {
+    if (opts.straight) {
+      if (Math.abs(x - last.x) >= Math.abs(y - last.y)) y = last.y;
+      else x = last.x;
+    } else {
+      const s = snapAxis(last, { x, y });
+      x = s.x;
+      y = s.y;
+    }
+  }
+  return {
+    p: { x, y },
+    onPoint: false,
+    guideX: guideX && guideX.x === x ? guideX : null,
+    guideY: guideY && guideY.y === y ? guideY : null,
+  };
+}

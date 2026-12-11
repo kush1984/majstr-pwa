@@ -3086,9 +3086,9 @@
       "more": "More"
     },
     "hint": {
-      "crossLabel": "Put the crosshair where the label goes",
-      "crossRoute": "Put the crosshair on each turn of the route and tap «＋»",
-      "crossPoint": "Move the photo to put the crosshair on the spot, then tap «＋»",
+      "crossLabel": "Drag the crosshair (or the photo) to where the label goes",
+      "crossRoute": "Drag the crosshair (or the photo) to each turn of the route and tap «＋»",
+      "crossPoint": "Drag the crosshair (or the photo) to the spot and tap «＋»",
       "selected": "Drag the big circle at an end to move it",
       "view": "Pick a tool below. Tap a size or a point to change it",
       "dimStart": "Drag your finger from one end of the size to the other",
@@ -3195,6 +3195,7 @@
     "route": {
       "title": "Route length",
       "finish": "Finish",
+      "straight": "Straight",
       "estimate": "From the photo: ≈ {{value}} (by the dimension you typed). You can type a more exact one.",
       "noScale": "Put at least one dimension on the photo and we will work the length out. Or type it here.",
       "fromPhoto": "From the photo"
