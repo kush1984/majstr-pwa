@@ -80,7 +80,8 @@ describe(FILE, () => {
     const scripts = [...read(FILE).matchAll(/<script([^>]*)>/g)]
       .map((m) => m[1])
       .filter((attrs) => !attrs.includes('application/ld+json'));
-    expect(scripts).toEqual([' type="module" src="/src/seo/samplePage.ts"']);
+    // The Google Tag Manager loader (owner, 2026-12-12) — production host only, see public/gtm-init.js.
+    expect(scripts).toEqual([' src="/gtm-init.js"', ' type="module" src="/src/seo/samplePage.ts"']);
   });
 
   it('is its own canonical page with its own 1200 × 630 preview', () => {

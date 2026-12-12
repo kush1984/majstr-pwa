@@ -82,7 +82,8 @@ describe(FILE, () => {
     const scripts = [...read(FILE).matchAll(/<script([^>]*)>/g)]
       .map((m) => m[1])
       .filter((attrs) => !attrs.includes('application/ld+json'));
-    expect(scripts).toEqual([' type="module" src="/src/seo/samplePage.ts"']);
+    // The Google Tag Manager loader (owner, 2026-12-12) — production host only, see public/gtm-init.js.
+    expect(scripts).toEqual([' src="/gtm-init.js"', ' type="module" src="/src/seo/samplePage.ts"']);
     const page = read('src/seo/samplePage.ts');
     expect(page).toContain('captureUtmFromUrl(window.location.search)');
     expect(page).toContain('captureFirstTouch(document.referrer, window.location.pathname, window.location.hostname)');

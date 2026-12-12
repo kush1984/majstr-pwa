@@ -110,4 +110,10 @@ export default tseslint.config(
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: { globals: globals.node },
   },
+
+  {
+    // Scripts served as-is to the browser (public/gtm-init.js) — browser globals.
+    files: ['public/**/*.js'],
+    languageOptions: { globals: globals.browser },
+  },
 );
