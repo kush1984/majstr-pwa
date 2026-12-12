@@ -13,8 +13,13 @@
  * <p>Closing a modal from the UI removes its entry again (`history.go(-n)`, batched so a parent and
  * a child closing in one commit cost one jump) — only entries ABOVE every still-open modal (a sheet
  * that opened another one as it closed keeps its own), and only while the browser sits on one of
- * ours. A save that navigates away from inside a sheet has pushed past it, and going back
- * then would undo the navigation; the stale entry it leaves is just a step back to the same page.</p>
+ * ours.</p>
+ *
+ * <p>A sheet whose own button navigates to another SCREEN (save → what it made) would push the new
+ * screen above the sheet's entry, leaving one dead «Назад» to the same screen (review P1-1, fixed
+ * 2026-12-12). So a router push to another path made while the browser stands on our entry REPLACES
+ * that entry instead (`interceptPush`): the sheet is going away with its screen, and its entry goes too.
+ * A push that keeps the path (a sheet changing `?tab=`) is left alone.</p>
  */
 interface Entry {
   id: string;
@@ -68,11 +73,53 @@ function syncToCurrent(): void {
   entries = entries.slice(0, i + 1);
 }
 
+/** Our own push is under way — `interceptPush` lets it through. */
+let pushingOurs = false;
+
 function pushEntry(id: string): void {
   syncToCurrent();
   const state: unknown = window.history.state;
-  window.history.pushState({ ...(state && typeof state === 'object' ? state : {}), [KEY]: id }, '');
+  pushingOurs = true;
+  try {
+    window.history.pushState({ ...(state && typeof state === 'object' ? state : {}), [KEY]: id }, '');
+  } finally {
+    pushingOurs = false;
+  }
   entries.push(id);
+}
+
+/** The path a push goes to, or null when it keeps the current one. */
+function pathOf(url: string | URL | null | undefined): string | null {
+  if (url === null || url === undefined) return null;
+  try {
+    const next = new URL(String(url), window.location.href).pathname;
+    return next === window.location.pathname ? null : next;
+  } catch {
+    return null;
+  }
+}
+
+let intercepting = false;
+
+/**
+ * A push to another path while the browser stands on our TOP entry becomes a replace of that entry —
+ * the sheet that navigated leaves with its screen. Installed once, on the first sheet; the router looks
+ * `pushState` up on `window.history` at each navigation, so it goes through here.
+ */
+function interceptPush(): void {
+  if (intercepting) return;
+  intercepting = true;
+  const push = window.history.pushState.bind(window.history);
+  const replace = window.history.replaceState.bind(window.history);
+  window.history.pushState = (data: unknown, unused: string, url?: string | URL | null) => {
+    const cur = currentModalId();
+    if (!pushingOurs && cur !== undefined && entries[entries.length - 1] === cur && pathOf(url) !== null) {
+      entries = entries.slice(0, -1);
+      replace(data, unused, url);
+      return;
+    }
+    push(data, unused, url);
+  };
 }
 
 function onPop(): void {
@@ -107,6 +154,7 @@ function flush(): void {
 export function openModalEntry(onBack: () => void): string {
   if (!listening) {
     window.addEventListener('popstate', onPop);
+    interceptPush();
     listening = true;
   }
   nextId += 1;

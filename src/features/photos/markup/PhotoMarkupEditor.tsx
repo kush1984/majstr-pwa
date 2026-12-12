@@ -21,6 +21,7 @@ import {
   legMm,
   lengthDraft,
   mmPerPx,
+  openingOnPlane,
   orderCorners,
   planeFrame,
   planeFrames,
@@ -1081,10 +1082,12 @@ function MarkupPanel({
   if (panel.kind === 'opening') {
     const item = state.layer.items.find((i) => i.id === panel.id);
     if (!item || item.kind !== 'opening') return null;
+    const onWall = openingOnPlane(item, planeFrames(state.layer));
     return shell(t('markup.opening.title'), (
       <OpeningEntry
         key={item.id}
         initial={{ w: lengthDraft(item.widthMm, unit), h: lengthDraft(item.heightMm, unit), n: String(item.count) }}
+        fromPhoto={onWall ? { w: lengthDraft(onWall.w, unit), h: lengthDraft(onWall.h, unit) } : null}
         unit={unit}
         onUnit={(u) => dispatch({ type: 'setUnit', unit: u })}
         onCommit={(v) => dispatch({ type: 'setOpening', id: item.id, widthMm: parseLength(v.w, unit),
@@ -1338,8 +1341,10 @@ function RouteEntry({ initial, unit, typed, estimate, onUnit, onCommit }: {
   );
 }
 
-function OpeningEntry({ initial, unit, onUnit, onCommit }: {
+function OpeningEntry({ initial, fromPhoto, unit, onUnit, onCommit }: {
   initial: { w: string; h: string; n: string };
+  /** Width × height read off a wall reference it lies on — offered, taken only by his tap. */
+  fromPhoto: { w: string; h: string } | null;
   unit: 'cm' | 'm';
   onUnit: (u: 'cm' | 'm') => void;
   onCommit: (v: { w: string; h: string; n: string }) => void;
@@ -1354,8 +1359,15 @@ function OpeningEntry({ initial, unit, onUnit, onCommit }: {
   const order: ('w' | 'h' | 'n')[] = ['w', 'h', 'n'];
   const names = { w: t('markup.opening.width'), h: t('markup.opening.height'), n: t('markup.opening.count') };
   const last = field === 'n';
+  const unitLabel = t(`markup.keypad.${unit}`);
   return (
     <div className="space-y-2">
+      {fromPhoto && (
+        <button type="button" onClick={() => { setV({ ...v, w: fromPhoto.w, h: fromPhoto.h }); choose('n'); }}
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/25 px-3 text-sm font-semibold text-white">
+          {t('markup.opening.fromPhoto', { w: fromPhoto.w, h: fromPhoto.h, unit: unitLabel })}
+        </button>
+      )}
       <div className="flex items-stretch gap-2">
         {order.map((f) => (
           <button key={f} type="button" aria-pressed={field === f} onClick={() => choose(f)}

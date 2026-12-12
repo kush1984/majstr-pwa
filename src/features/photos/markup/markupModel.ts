@@ -499,6 +499,37 @@ export function planeFrames(layer: Pick<MarkupLayer, 'items'>): PlaneFrame[] {
   return out;
 }
 
+/**
+ * An opening drawn on a wall reference, measured on the wall: the mean of its top and bottom edges ×
+ * the mean of its sides, to 10 mm. Null when any of its corners is off every reference, or the
+ * reference has no size. A suggestion the master TAKES (a button), never a silent value.
+ */
+export function openingOnPlane(it: OpeningItem, planes: readonly PlaneFrame[]): { w: number; h: number } | null {
+  const x0 = Math.min(it.a.x, it.b.x);
+  const x1 = Math.max(it.a.x, it.b.x);
+  const y0 = Math.min(it.a.y, it.b.y);
+  const y1 = Math.max(it.a.y, it.b.y);
+  const corners = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+  const f = planes.find((q) => corners.every((c) => q.contains(c)));
+  if (!f) return null;
+  const [tl, tr, br, bl] = corners.map(f.toWall);
+  const len = (a: Pt, b: Pt) => Math.hypot(b.x - a.x, b.y - a.y);
+  const round = (mm: number) => Math.round(mm / 10) * 10;
+  const w = round((len(tl, tr) + len(bl, br)) / 2);
+  const h = round((len(tl, bl) + len(tr, br)) / 2);
+  return w > 0 && h > 0 ? { w, h } : null;
+}
+
+/** The biggest wall reference with both sizes typed — what «В обміри» may take as the wall. */
+export function biggestPlane(layer: Pick<MarkupLayer, 'items'>): PlaneItem | null {
+  let best: PlaneItem | null = null;
+  for (const it of layer.items) {
+    if (it.kind !== 'plane' || it.widthMm === null || it.heightMm === null) continue;
+    if (!best || it.widthMm * it.heightMm > best.widthMm! * best.heightMm!) best = it;
+  }
+  return best;
+}
+
 /** The grid drawn on a reference while it is picked: a step in round centimetres, about ten lines across. */
 export function planeGrid(f: PlaneFrame): { a: Pt; b: Pt }[] {
   const longest = Math.max(f.widthMm, f.heightMm);

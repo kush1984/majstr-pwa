@@ -6,6 +6,7 @@ import {
   type PlaneItem,
   type RouteItem,
   isConvexQuad,
+  openingOnPlane,
   orderCorners,
   parseLayer,
   planeFrame,
@@ -16,6 +17,7 @@ import {
   storedVersion,
 } from './markupModel.ts';
 import { aim } from './markupAim.ts';
+import { guessKind, readSurface } from './toMeasurements.ts';
 import { editorReducer, initialState, type EditorAction, type EditorState } from './editorState.ts';
 import { buildScene, hitTest } from './markupScene.ts';
 
@@ -171,5 +173,42 @@ describe('stored as 3 only when it holds a reference', () => {
   it('a malformed reference is dropped, not drawn wrong', () => {
     const bad = { ...wall, pts: wall.pts.slice(0, 3) };
     expect(parseLayer({ ...layer([bad]), v: 3 })!.items).toEqual([]);
+  });
+});
+
+describe('openings and «В обміри» read the reference (2026-12-12)', () => {
+  // A square-on 4 × 2,5 m wall, 1 px = 5 mm, so the sizes are easy to check.
+  const flat: PlaneItem = { ...wall, pts: [{ x: 100, y: 100 }, { x: 900, y: 100 }, { x: 900, y: 600 }, { x: 100, y: 600 }] };
+  const door = { id: 'o', kind: 'opening', a: { x: 200, y: 200 }, b: { x: 380, y: 600 }, widthMm: null, heightMm: null, count: 1, color: 'green' } as const;
+
+  it('an opening on the wall is offered its size from it, to 10 mm', () => {
+    expect(openingOnPlane(door, planeFrames(layer([flat])))).toEqual({ w: 900, h: 2000 });
+  });
+
+  it('on the angled wall it is the same door: the near and far sides agree', () => {
+    const f = planeFrame(wall)!;
+    const at = (x: number, y: number) => f.toPhoto({ x, y });
+    // A 900 × 2000 door 500 mm from the left, drawn as the screen rectangle round its photo corners.
+    const c = [at(500, 500), at(1400, 500), at(1400, 2500), at(500, 2500)];
+    const onAngle = { ...door, a: { x: Math.min(...c.map((q) => q.x)), y: Math.min(...c.map((q) => q.y)) },
+      b: { x: Math.max(...c.map((q) => q.x)), y: Math.max(...c.map((q) => q.y)) } };
+    const got = openingOnPlane(onAngle, planeFrames(layer([wall])))!;
+    expect(got.w).toBeGreaterThan(800); // a screen rectangle round a slanted door is a little larger
+    expect(got.w).toBeLessThan(1100);
+    expect(got.h).toBeGreaterThan(1900);
+    expect(got.h).toBeLessThan(2300);
+  });
+
+  it('off every reference, or on one with no size, nothing is offered', () => {
+    expect(openingOnPlane(door, [])).toBeNull();
+    expect(openingOnPlane(door, planeFrames(layer([{ ...flat, heightMm: null }])))).toBeNull();
+  });
+
+  it('«В обміри»: a wall with no typed size takes the reference\'s; a typed one wins', () => {
+    expect(guessKind(layer([flat]))).toBe('wall');
+    expect(readSurface(layer([flat]), 'wall')).toMatchObject({ a: 4000, b: 2500 });
+    const typedWidth = { id: 'd', kind: 'dim', a: { x: 100, y: 650 }, b: { x: 900, y: 650 }, mm: 3950, source: 'manual', color: 'green' } as const;
+    expect(readSurface(layer([flat, typedWidth]), 'wall')).toMatchObject({ a: 3950, b: 2500 });
+    expect(readSurface(layer([typedWidth]), 'wall')).toMatchObject({ a: 3950, b: null }); // no reference: as before
   });
 });

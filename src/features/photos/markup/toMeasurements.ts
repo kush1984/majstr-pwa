@@ -1,5 +1,5 @@
 import type { MeasurementItemRequest } from '@/api/types.ts';
-import type { MarkupLayer } from './markupModel.ts';
+import { biggestPlane, type MarkupLayer } from './markupModel.ts';
 
 /**
  * «В обміри» (photo-markup step 3, owner 2026-12-07) — the sizes typed on a photo become ONE surface
@@ -14,7 +14,9 @@ import type { MarkupLayer } from './markupModel.ts';
  *   <li><b>Підлога</b> — a plan, or a floor: the longest horizontal × the longest vertical.</li>
  * </ul>
  * Every figure is the master's own typed (or the tape's) millimetres — a length read off the photo's
- * scale (a route's «≈») never becomes a measurement.
+ * scale (a route's «≈») never becomes a measurement. A wall reference («Еталон стіни») counts: its width
+ * × height are typed too, and a wall with no size of its own in a direction takes the biggest
+ * reference's (2026-12-12) — shown in the sheet, his to change.
  */
 
 export type SurfaceKind = 'wall' | 'floor';
@@ -54,13 +56,15 @@ export function readSurface(layer: MarkupLayer, kind: SurfaceKind): SurfaceDraft
       openings.push({ id: it.id, w: it.widthMm, h: it.heightMm, n: it.count });
     }
   }
-  return { a: across.length ? across.reduce((s, x) => s + x, 0) : null, b: longest(up), openings };
+  const plane = biggestPlane(layer);
+  const a = across.length ? across.reduce((s, x) => s + x, 0) : plane?.widthMm ?? null;
+  return { a, b: longest(up) ?? plane?.heightMm ?? null, openings };
 }
 
 /** What the photo most likely is: anything drawn as an opening, or a height, says a wall. */
 export function guessKind(layer: MarkupLayer): SurfaceKind {
   const { across, up } = sides(layer);
-  if (layer.items.some((i) => i.kind === 'opening')) return 'wall';
+  if (layer.items.some((i) => i.kind === 'opening' || i.kind === 'plane')) return 'wall';
   // Two or more lengths each way and no opening reads as a plan.
   return across.length >= 2 && up.length >= 2 ? 'floor' : 'wall';
 }

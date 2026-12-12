@@ -3213,7 +3213,8 @@
       "title": "Opening",
       "width": "Width",
       "height": "Height",
-      "count": "Count"
+      "count": "Count",
+      "fromPhoto": "From the photo (reference): ≈ {{w}} × {{h}} {{unit}} — take"
     },
     "label": {
       "title": "Label",
