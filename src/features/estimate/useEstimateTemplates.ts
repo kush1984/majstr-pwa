@@ -21,6 +21,7 @@ import { isNetworkError, offlineMutate } from '@/lib/outbox/offlineMutation.ts';
 import { enqueue } from '@/lib/outbox/outbox.ts';
 import { newUuid } from '@/lib/uuid.ts';
 import { track } from '@/lib/posthog.ts';
+import { estimateCreated } from '@/features/analytics/productEvents.ts';
 import { CATALOG_KEY } from '@/features/catalog/useCatalog.ts';
 import { ESTIMATE_KEY } from '@/features/estimate/useEstimate.ts';
 
@@ -397,6 +398,7 @@ export function useApplyTemplate() {
           const created = await estimateTemplatesApi.applyToProject(
             args.projectId, args.picks, args.req);
           track('estimate_created', { itemCount: created.items.length, fromTemplate: true });
+          estimateCreated(qc);
           void qc.invalidateQueries({ queryKey: ['projects'] });
           void qc.invalidateQueries({ queryKey: ['dashboard'] });
           return created;
@@ -529,5 +531,6 @@ async function applyTemplateOffline(
   // The offline half of the same event — composed on the device, but just as much a created
   // estimate as the online one. Counting only the online path would make basements look idle.
   track('estimate_created', { itemCount: items.length, fromTemplate: true });
+  estimateCreated(qc);
   return optimistic;
 }

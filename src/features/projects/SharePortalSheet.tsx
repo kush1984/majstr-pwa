@@ -14,6 +14,7 @@ import { trialOfferStore } from '@/features/email/trialOffer.ts';
 import { telegramOfferStore } from '@/features/inbox/telegramOffer.ts';
 import { copyWhenReady } from '@/lib/asyncClipboard.ts';
 import { track } from '@/lib/posthog.ts';
+import { estimateSent } from '@/features/analytics/productEvents.ts';
 import { canShareNatively, shareNatively } from '@/lib/shareLink.ts';
 import { markShared } from '@/features/projects/markShared.ts';
 import { portalApi, economyPortalApi, estimateShareApi } from '@/api/portal.ts';
@@ -309,6 +310,7 @@ export function SharePortalSheet({
   /** The link LEFT the app: only now does a DRAFT become SENT, and only now is it counted. */
   const afterLinkLeft = async (channel: 'link' | 'share') => {
     track('estimate_shared', { scope: shareScope, channel });
+    estimateSent();
     if (mode !== 'economy') {
       // The link is out either way; a failed mark must not read as a failed share.
       await markShared(qc, shareScope, singleEstimateId ?? project.id).catch(() => {});
@@ -385,6 +387,7 @@ export function SharePortalSheet({
       }
       invalidateAfterShare();
       track('estimate_shared', { scope: singleEstimateId ? 'estimate' : 'object', channel: 'email' });
+      estimateSent();
       toast.success(t('estimate.emailSent'));
       onClose();
       if (mode !== 'economy') telegramOfferStore.afterSend();

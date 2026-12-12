@@ -132,6 +132,9 @@ export interface PlanLimits {
   objectPrice?: number;
   /** One-off objects paid for in the last 30 days — the «PRO is cheaper» hint. */
   objectsBoughtLastMonth?: number;
+  /** Estimates ever made on his objects still there, the training sample out — read by the
+   *  `first_estimate` analytics event only (iteration-gtm-events); counts nothing for a limit. */
+  estimatesCreated?: number;
   /** Per-object caps on a one-off paid object (PRO's); null = unlimited. */
   paidObject?: {
     maxEstimatesPerProject: number | null;
@@ -140,12 +143,27 @@ export interface PlanLimits {
   };
 }
 
+/** GET /api/billing/payments/{id} — one of HIS payments, as the billing return page reads it. */
+export interface PaymentStatus {
+  id: string;
+  status: 'PENDING' | 'PROCESSING' | 'SUCCESS' | 'FAILURE' | 'EXPIRED' | 'REVERSED';
+  /** Settled by the verified webhook. */
+  paid: boolean;
+  /** What was charged, in hryvnias. */
+  amount: number;
+  currency: string;
+  kind: 'PRO' | 'OBJECT';
+}
+
 export interface AuthResponse {
   accessToken: string;
   refreshToken: string;
   tokenType: 'Bearer';
   expiresInSeconds: number;
   user: UserResponse;
+  /** «Увійти через Google» only: true when that sign-in CREATED the account, false when it signed into
+   *  (or linked) one he had — the `sign_up` analytics event reads it. Absent on every other door. */
+  newAccount?: boolean | null;
 }
 
 /** «Увійти через Google»: Google's ID token plus the first-touch attribution a registration carries. */

@@ -8,6 +8,8 @@ import { Spinner } from '@/components/Spinner.tsx';
 import { routes } from '@/lib/config.ts';
 import { projectsApi } from '@/api/projects.ts';
 import { PROJECTS_KEY } from '@/features/projects/useProjects.ts';
+import { billingApi } from '@/api/billing.ts';
+import { purchased } from '@/features/analytics/productEvents.ts';
 
 /**
  * Landing after the monobank redirect. The grant happens server-side via the
@@ -16,6 +18,10 @@ import { PROJECTS_KEY } from '@/features/projects/useProjects.ts';
  * to flip; a one-off object (`?for=object`, V214) waits for the object credit and
  * then sends the master to create that object — or, with `&unlock=<id>` (iteration-read-only-objects),
  * spends it on that existing view-only object and sends him back into it.
+ *
+ * <p>The return URL also carries `p=<payment id>` (iteration-gtm-events): that payment is read until the
+ * server settles it, and then — once per id — reported as a `purchase` with the server's amount. A
+ * payment still unsettled when the polling gives up reports nothing.</p>
  */
 export function BillingReturnPage() {
   const { t } = useTranslation();
@@ -33,6 +39,33 @@ export function BillingReturnPage() {
   // the ordinary «create your object» — the credit is still his.
   const [unlock, setUnlock] = useState<'idle' | 'busy' | 'ok' | 'failed'>('idle');
   const unlockStarted = useRef(false);
+  const paymentId = params.get('p');
+
+  useEffect(() => {
+    if (!paymentId) return;
+    let tries = 0;
+    let stopped = false;
+    const read = () => {
+      tries += 1;
+      billingApi.payment(paymentId)
+        .then((payment) => {
+          if (stopped) return;
+          if (payment.paid) {
+            stopped = true;
+            purchased(payment);
+          }
+        })
+        .catch(() => { /* not his, or not reachable: no event */ })
+        .finally(() => {
+          if (!stopped && tries < 15) timer = setTimeout(read, 2000);
+        });
+    };
+    let timer = setTimeout(read, 0);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [paymentId]);
 
   useEffect(() => {
     if (!done || !unlockId || unlockStarted.current) return;

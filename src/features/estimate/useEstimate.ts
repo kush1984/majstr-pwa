@@ -5,6 +5,7 @@ import { estimatesApi } from '@/api/estimates.ts';
 import { newUuid } from '@/lib/uuid.ts';
 import { markedUpPrice, roundMoney } from '@/lib/decimal.ts';
 import { track } from '@/lib/posthog.ts';
+import { estimateCreated } from '@/features/analytics/productEvents.ts';
 import { isNetworkError, offlineMutate } from '@/lib/outbox/offlineMutation.ts';
 import i18n from '@/lib/i18n.ts';
 import { toast } from '@/hooks/useToast.ts';
@@ -243,6 +244,7 @@ export function useCreateEstimate() {
           qc.cancelQueries({ queryKey: ['project-estimates', projectId] }),
         ]),
         onOnlineSuccess: () => {
+          estimateCreated(qc);
           void qc.invalidateQueries({ queryKey: ['project-estimates', projectId] });
           void qc.invalidateQueries({ queryKey: ['projects'] });
         },
@@ -250,6 +252,8 @@ export function useCreateEstimate() {
           // The other half of this event lives in `useApplyTemplate` — an estimate is born either
           // empty here or composed from bundles there, and both are «створив кошторис».
           track('estimate_created', { itemCount: 0, fromTemplate: false });
+          // Offline: the moment he acts; the outbox replay pushes nothing again.
+          estimateCreated(qc);
           qc.setQueryData<EstimateResponse>([...ESTIMATE_KEY, id], optimistic);
           const summary: EstimateSummary = {
             id, projectId, name: optimistic.name, status: 'DRAFT',

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { authApi } from '@/api/auth.ts';
 import type { AuthResponse, RegisterRequest } from '@/api/types.ts';
 import { track } from '@/lib/posthog.ts';
+import { signedUp } from '@/features/analytics/productEvents.ts';
 import { getStoredRef, getStoredUtm } from '@/lib/referral.ts';
 import { startSession } from './startSession.ts';
 
@@ -26,6 +27,7 @@ export function useRegister() {
       // The two first-touch tags this device stored on arrival. `/me` carries neither, so this
       // event is the only place they reach analytics at all.
       track('registered', { source: getStoredRef(), utm_source: getStoredUtm().utmSource });
+      signedUp(data.user.id, 'email');
     },
   });
 }

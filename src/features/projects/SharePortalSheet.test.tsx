@@ -132,6 +132,23 @@ describe("SharePortalSheet — mode: 'portal' (Кошторис tab)", () => {
     open.mockRestore();
   });
 
+  it("a copied link is an `estimate_sent` for GTM, next to PostHog's estimate_shared (iteration-gtm-events)", async () => {
+    vi.mocked(portalApi.state).mockResolvedValue(state);
+    vi.mocked(portalApi.update).mockResolvedValue(state);
+    Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+    const win = window as unknown as { dataLayer?: unknown[] };
+    win.dataLayer = [];
+    try {
+      renderSheet();
+      await waitFor(() => expect(screen.getByText('Преміум')).toBeTruthy());
+      fireEvent.click(screen.getByRole('button', { name: /Копіювати посилання/ }));
+
+      await waitFor(() => expect(win.dataLayer).toEqual([{ event: 'estimate_sent' }]));
+    } finally {
+      delete win.dataLayer;
+    }
+  });
+
   it('publishes exactly the ticked set before copying the link, via the SIGNATURE endpoint', async () => {
     vi.mocked(portalApi.state).mockResolvedValue(state);
     vi.mocked(portalApi.update).mockResolvedValue(state);

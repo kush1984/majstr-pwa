@@ -60,6 +60,26 @@ describe('GoogleSignIn', () => {
     expect(vi.mocked(authApi.google).mock.calls[0][0]).toMatchObject({ credential: 'google-id-token' });
   });
 
+  it.each([
+    [true, [{ event: 'sign_up', method: 'google' }]],
+    [false, []],
+  ])('newAccount %s: a sign_up only when the sign-in CREATED the account (iteration-gtm-events)', async (created, expected) => {
+    const win = window as unknown as { dataLayer?: unknown[] };
+    win.dataLayer = [];
+    localStorage.clear();
+    try {
+      vi.mocked(authApi.google).mockResolvedValue({ accessToken: 'a', user: { id: `g-${String(created)}` }, newAccount: created } as never);
+      renderIt();
+      await waitFor(() => expect(callback).not.toBeNull());
+      callback?.({ credential: 'google-id-token' });
+
+      await waitFor(() => expect(startSession).toHaveBeenCalled());
+      await waitFor(() => expect(win.dataLayer).toEqual(expected));
+    } finally {
+      delete win.dataLayer;
+    }
+  });
+
   it('a refused Google token says Google, not «wrong email or password»', async () => {
     vi.mocked(authApi.google).mockRejectedValue({
       isAxiosError: true,

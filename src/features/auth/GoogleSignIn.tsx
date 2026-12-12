@@ -10,6 +10,7 @@ import { getStoredFirstTouch, getStoredRef, getStoredUtm } from '@/lib/referral.
 import { toast } from '@/hooks/useToast.ts';
 import { startSession } from './startSession.ts';
 import { afterLoginPath } from './afterLogin.ts';
+import { signedUp } from '@/features/analytics/productEvents.ts';
 
 const SCRIPT = 'https://accounts.google.com/gsi/client';
 
@@ -66,7 +67,11 @@ export function GoogleSignIn() {
             ...getStoredUtm(),
             ...getStoredFirstTouch(),
           })
-            .then((data) => startSession(qc, data))
+            .then(async (data) => {
+              await startSession(qc, data);
+              // Only the sign-in that CREATED the account is a sign-up — the server says which.
+              if (data.newAccount === true) signedUp(data.user.id, 'google');
+            })
             .then(() => navigate(target.current, { replace: true }))
             .catch((err: unknown) => {
               // A refused token answers 401 «wrong email or password», which names nothing he typed. A gmail

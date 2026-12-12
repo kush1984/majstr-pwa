@@ -6,9 +6,10 @@
 (function () {
   var host = location.hostname;
   if (host !== 'majstr.pro' && host !== 'www.majstr.pro') return;
+  // The container's standard bootstrap. The app pushes its product events into this same array
+  // (src/lib/gtm.ts) — and only here, since nothing else creates it.
   window.dataLayer = window.dataLayer || [];
-  window.gtag = function () { window.dataLayer.push(arguments); };
-  window.gtag('js', new Date());
+  window.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
   var s = document.createElement('script');
   s.async = true;
   s.src = 'https://www.googletagmanager.com/gtm.js?id=GTM-WHB7792G';

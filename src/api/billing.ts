@@ -1,5 +1,5 @@
 import { api } from './client.ts';
-import type { BillingPeriod, ReferralStatsResponse, UserResponse } from './types.ts';
+import type { BillingPeriod, PaymentStatus, ReferralStatsResponse, UserResponse } from './types.ts';
 
 export interface CheckoutResponse {
   /** monobank hosted payment page to redirect to (or the dev return URL when the
@@ -40,6 +40,14 @@ export const billingApi = {
    */
   startTrial(): Promise<UserResponse> {
     return api.post<UserResponse>('/api/billing/trial').then((r) => r.data);
+  },
+
+  /**
+   * One of his payments — the return page's `p=` (iteration-gtm-events): reports the purchase once it is
+   * paid. Someone else's id is 404.
+   */
+  payment(id: string): Promise<PaymentStatus> {
+    return api.get<PaymentStatus>(`/api/billing/payments/${encodeURIComponent(id)}`).then((r) => r.data);
   },
 
   /** Master→master referral stats for the "Запроси майстра" profile panel. */
