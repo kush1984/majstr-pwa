@@ -38,7 +38,8 @@ precacheAndRoute(self.__WB_MANIFEST);
  * The public calculator pages are their OWN documents, not routes of the app: without these entries
  * the worker would answer a returning visitor's /kalkulyator-plytky with the cached SPA shell, and
  * he would land on the landing page instead of the calculator he searched for. A new calculator page
- * goes here in the same commit as its vite input (seoPages.test.ts reads this list as text).
+ * goes here in the same commit as its vite input (seoPages.test.ts reads this list as text — no
+ * comments inside it). `/laser-test` is the laser meter diagnostic page, a file in `public/`.
  */
 const NAVIGATION_DENYLIST = [
   /^\/api\//,
@@ -49,6 +50,7 @@ const NAVIGATION_DENYLIST = [
   /^\/kalkulyator-ploshchi-stin/,
   /^\/zrazok-koshtorysu/,
   /^\/zrazok-akta/,
+  /^\/laser-test/,
 ];
 
 registerRoute(

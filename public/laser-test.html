@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Рулетка — тест</title>
+  <!-- A diagnostic page for the first hour with a Bluetooth laser meter (docs/plan-laser-meter.md in the
+       backend repo): it shows what the device advertises and every frame it sends, so the parser is
+       written from real bytes. Not linked from the app; src/sw.ts keeps its navigation fallback off it. -->
+  <style>
+    :root { color-scheme: light dark; --bg: #fff; --fg: #111; --muted: #666; --line: #ddd; --brand: #ea580c; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #111; --fg: #eee; --muted: #999; --line: #333; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
+      font: 15px/1.4 system-ui, -apple-system, sans-serif; }
+    h1 { font-size: 20px; margin: 0 0 4px; }
+    p { margin: 4px 0 12px; color: var(--muted); }
+    label { display: block; font-weight: 600; margin: 12px 0 4px; }
+    textarea, input, select { width: 100%; font: 14px ui-monospace, monospace; padding: 10px;
+      border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); }
+    textarea { min-height: 64px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+    button { flex: 1 1 140px; min-height: 48px; padding: 10px 14px; border: 0; border-radius: 12px;
+      font: 600 15px system-ui, sans-serif; background: var(--brand); color: #fff;
+      user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+    button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+    button:disabled { opacity: .5; }
+    #status { font-weight: 600; }
+    #log { white-space: pre-wrap; word-break: break-all; font: 12px/1.5 ui-monospace, monospace;
+      border: 1px solid var(--line); border-radius: 10px; padding: 10px; min-height: 200px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <h1>Тест лазерної рулетки</h1>
+  <p>Підключає рулетку через Bluetooth і показує все, що вона надсилає. Працює в Chrome на Android.</p>
+  <p id="unsupported" class="hidden"><strong>Цей браузер не дає доступу до Bluetooth.</strong> Відкрийте сторінку в Chrome на Android.</p>
+
+  <label for="services">Сервіси, які читати (UUID, по одному в рядку)</label>
+  <textarea id="services" spellcheck="false"></textarea>
+  <p>Браузер дає читати лише перелічені сервіси. Перший рядок — кандидат для Bosch GLM з неофіційних описів, не перевірений.</p>
+
+  <div class="row">
+    <button id="connect" type="button">Підключити рулетку</button>
+    <button id="disconnect" type="button" class="secondary" disabled>Відʼєднати</button>
+  </div>
+  <p>Стан: <span id="status">не підключено</span></p>
+
+  <label for="note">Що зараз виміряно (піде в лог)</label>
+  <div class="row">
+    <input id="note" placeholder="напр. 1,000 м до стіни" />
+    <button id="mark" type="button" class="secondary">Позначити в лозі</button>
+  </div>
+
+  <label for="writeChar">Надіслати команду (hex) у характеристику з записом</label>
+  <select id="writeChar" disabled></select>
+  <div class="row">
+    <input id="writeHex" placeholder="напр. C0 55 02 01 00 1A" spellcheck="false" />
+    <button id="send" type="button" class="secondary" disabled>Надіслати</button>
+  </div>
+
+  <div class="row">
+    <button id="copy" type="button" class="secondary">Копіювати лог</button>
+    <button id="clear" type="button" class="secondary">Очистити</button>
+  </div>
+  <div id="log" aria-live="polite"></div>
+
+  <script src="/laser-test.js"></script>
+</body>
+</html>

@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { canUndo, editorReducer, initialState, type EditorAction, type EditorState } from './editorState.ts';
+import { canUndo, editorReducer, initialState, type EditorAction, type EditorState, type Tool } from './editorState.ts';
 import { emptyLayer } from './markupModel.ts';
+import uk from '@/locales/uk.json';
+import en from '@/locales/en.json';
 
 const run = (s: EditorState, ...actions: EditorAction[]) => actions.reduce(editorReducer, s);
 const tap = (x: number, y: number, id = `n${x}-${y}`): EditorAction => ({ type: 'tap', p: { x, y }, tolerance: 30, id });
@@ -149,5 +151,20 @@ describe('colour, delete, undo, hidden works', () => {
     expect(s.layer.size).toBe('s');
     expect(run(s, { type: 'undo' }).layer.size).toBe('m');
     expect(run(fresh(), { type: 'setSize', size: 'm' })).toEqual(fresh());
+  });
+});
+
+describe('«＋ tool» repeat button', () => {
+  // It renders `markup.toolNames.<tool>` built at runtime, which the static key scan cannot see — so
+  // «Еталон стіни» shipped as «＋ markup.toolNames.plane». `Record<Tool, …>` fails the type check
+  // the day a tool is added without its line here.
+  const TOOLS: Record<Tool, true> = { dim: true, opening: true, point: true, label: true, route: true, plane: true };
+
+  it('has a name for every tool in both bundles', () => {
+    for (const bundle of [uk, en]) {
+      const names = (bundle as { markup: { toolNames: Record<string, unknown> } }).markup.toolNames;
+      const missing = Object.keys(TOOLS).filter((tool) => typeof names[tool] !== 'string');
+      expect(missing).toEqual([]);
+    }
   });
 });

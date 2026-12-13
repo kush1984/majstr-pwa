@@ -3066,7 +3066,7 @@
     "revokeMessage": "Whoever already has this link will no longer see the photos. A new one is created next time."
   },
   "markup": {
-    "toolNames": {"dim": "Size", "opening": "Opening", "point": "Point", "route": "Route", "label": "Label"},
+    "toolNames": {"dim": "Size", "opening": "Opening", "point": "Point", "route": "Route", "label": "Label", "plane": "Wall reference"},
     "cross": {"placePoint": "Place: {{type}}", "done": "Done", "routeStart": "Route start", "routeNext": "Turn / end", "label": "Label here"},
     "cancelStart": "Cancel start",
     "title": "Markup",
