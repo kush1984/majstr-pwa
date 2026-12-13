@@ -58,7 +58,7 @@ export class ErrorBoundary extends Component<Props, State> {
  * app tree below is broken. Hardcoded Ukrainian defaults guarantee a readable
  * screen even if i18n itself failed to load.
  */
-function DefaultFallback() {
+export function DefaultFallback() {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-canvas px-6 text-center">
       <div className="text-5xl">😕</div>

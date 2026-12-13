@@ -294,20 +294,26 @@ one-line summary — keep the item in the file as a record.
 ## Quality & tooling
 
 ### Landing page shipped the whole authenticated app bundle
-- **Status:** OPEN (parked 2026-10-29) — a working draft sits in the local stash
-  «PARKED: lazy routes + chunkReload».
-- **Context:** `src/routes/routes.tsx` imports every page statically, so a guest on `/` (the SEO
-  entry point) downloads the estimate editor, pdf-lib, 7z-wasm and every feature page: one `main`
-  chunk of 1.75 MB (526 KB gzip).
-- **Draft:** every route except `LandingPage` is `React.lazy` behind one `page()` Suspense helper
-  (`main` → ~870 KB, 275 KB gzip), plus `lib/chunkReload.ts` reloading once on `vite:preloadError`
-  (30 s cooldown) for a tab left on the previous deploy.
-- **Why parked:** it changes how the whole authenticated app loads, for an SEO-only gain. Before it
-  ships: `npm run test:e2e:offline` plus a manual check that a never-opened route (the shopping
-  list) opens offline; a compact in-layout Suspense fallback instead of the `min-h-dvh`
-  `FullPageSpinner` under `AppLayout`.
-- **Further:** the remaining `main` is react/react-dom/react-query/i18n/Sentry/PostHog + the shell.
-  Vendor `manualChunks` or lazy Sentry/PostHog init would cut it more.
+- **Status:** RESOLVED (2026-12-13, 1.108.1) — every screen but `LandingPage` is its own chunk
+  (`src/routes/lazyPage.ts`); `main` went from 2.19 MB (662 KB gzip) to 1.25 MB (391 KB gzip).
+- **How:** ONE `<Suspense>` above `RouterProvider` (`App.tsx`), not one per route. React Router 7
+  navigates in a transition, so a boundary already on screen keeps the current screen up until the
+  next chunk arrives — no spinner flash between screens; the `FullPageSpinner` shows only on a cold
+  start (where the auth gate shows the same spinner anyway). That replaced the parked draft's
+  per-route `page()` helper, whose fresh boundaries would have flashed a full-page spinner over
+  `AppLayout` on every tab switch.
+- **A stale chunk** (a tab left on the previous deploy; Cloudflare answers a missing `/assets/` file
+  with a 404) reloads once (`lib/chunkReload.ts`, 30 s cooldown, never offline). It lives inside
+  `lazyPage`, NOT on a global `vite:preloadError` listener as in the draft: that event also fires for
+  pdf-lib, 7z, pdfjs and PostHog, imported mid-work on screens with unsaved input. Offline, or a
+  second failure, shows the app's own «Щось пішло не так — Оновити сторінку» screen.
+- **Offline:** the service worker precaches every chunk (`globPatterns` `**/*.js`), so a never-opened
+  screen opens offline; `e2e-offline/lazy-chunks.spec.ts` (in the CI gate) checks the cache holds
+  every built script, opens `/privacy` offline for the first time, and proves the one-reload path
+  against a 404'd chunk.
+- **Further:** the remaining `main` is react/react-dom/react-query/i18n/Sentry/PostHog, the landing
+  and the app-level hosts (`SenderSheetHost`, `TrialOfferHost`, `TelegramOfferHost`). Vendor
+  `manualChunks` or lazy hosts would cut it more.
 
 ### ESLint config missing
 - **Status:** RESOLVED (2026-08-20) — `eslint.config.js` is committed, the script is

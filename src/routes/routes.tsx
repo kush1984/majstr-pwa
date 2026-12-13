@@ -1,42 +1,91 @@
-import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
-import { LoginPage } from '@/features/auth/LoginPage.tsx';
-import { RegisterPage } from '@/features/auth/RegisterPage.tsx';
 import { LandingPage } from '@/features/landing/LandingPage.tsx';
-import { AppLayout } from '@/features/app/AppLayout.tsx';
-import { DashboardPage } from '@/features/dashboard/DashboardPage.tsx';
-import { ProjectsPage } from '@/features/projects/ProjectsPage.tsx';
-import { ProjectDetailPage } from '@/features/projects/ProjectDetailPage.tsx';
-import { NewObjectPage } from '@/features/projects/NewObjectPage.tsx';
-import { TradesOnboardingPage } from '@/features/onboarding/TradesOnboardingPage.tsx';
-import { CatalogPage } from '@/features/catalog/CatalogPage.tsx';
-import { TransferPage } from '@/features/transfer/TransferPage.tsx';
-import { PriceListPage } from '@/features/catalog/PriceListPage.tsx';
-import { TemplatesPage } from '@/features/estimate/TemplatesPage.tsx';
-import { RegionalPricesPage } from '@/features/catalog/RegionalPricesPage.tsx';
-import { ProfilePage } from '@/features/profile/ProfilePage.tsx';
-import { EstimateImportPage } from '@/features/estimate/EstimateImportPage.tsx';
-import { EstimateEditorPage } from '@/features/estimate/EstimateEditorPage.tsx';
-import { ActEditorPage } from '@/features/acts/ActEditorPage.tsx';
-import { ManualClosePage } from '@/features/economy/ManualClosePage.tsx';
-import { ShoppingListPage } from '@/features/shopping/ShoppingListPage.tsx';
-import { ProjectReceiptsPage } from '@/features/receipts/ProjectReceiptsPage.tsx';
-import { CashFlowPage } from '@/features/cash/CashFlowPage.tsx';
-import { InboxPage } from '@/features/inbox/InboxPage.tsx';
-import { MaterialCalculatorPage } from '@/features/materials/MaterialCalculatorPage.tsx';
-import { TileLayoutPage } from '@/features/materials/TileLayoutPage.tsx';
-import { VerifyEmailPage } from '@/features/email/VerifyEmailPage.tsx';
-import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage.tsx';
-import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage.tsx';
-import { PrivacyPage } from '@/features/legal/PrivacyPage.tsx';
-import { BillingReturnPage } from '@/features/billing/BillingReturnPage.tsx';
-// «Розмітка на фото» (beta) is its own chunk: a canvas editor most masters never open must not
-// grow the main bundle that every one of them downloads (open-questions: main chunk past 2 MB).
-const PhotoMarkupPage = lazy(() => import('@/features/photos/markup/PhotoMarkupPage.tsx'));
 import { ProtectedRoute, PublicOnlyRoute } from './ProtectedRoute.tsx';
+import { lazyPage } from './lazyPage.ts';
 import { tokens } from '@/lib/tokens.ts';
 import { routes } from '@/lib/config.ts';
 import { captureUtmFromUrl, storeRef } from '@/lib/referral.ts';
+
+// Every screen but the landing is its own chunk (lazyPage): "/" is the SEO entry point, and a guest
+// must not download the estimate editor, the photo markup canvas and every other screen to see it.
+const LoginPage = lazyPage(() => import('@/features/auth/LoginPage.tsx'), (m) => m.LoginPage);
+const RegisterPage = lazyPage(() => import('@/features/auth/RegisterPage.tsx'), (m) => m.RegisterPage);
+const AppLayout = lazyPage(() => import('@/features/app/AppLayout.tsx'), (m) => m.AppLayout);
+const DashboardPage = lazyPage(
+  () => import('@/features/dashboard/DashboardPage.tsx'),
+  (m) => m.DashboardPage,
+);
+const ProjectsPage = lazyPage(() => import('@/features/projects/ProjectsPage.tsx'), (m) => m.ProjectsPage);
+const ProjectDetailPage = lazyPage(
+  () => import('@/features/projects/ProjectDetailPage.tsx'),
+  (m) => m.ProjectDetailPage,
+);
+const NewObjectPage = lazyPage(() => import('@/features/projects/NewObjectPage.tsx'), (m) => m.NewObjectPage);
+const TradesOnboardingPage = lazyPage(
+  () => import('@/features/onboarding/TradesOnboardingPage.tsx'),
+  (m) => m.TradesOnboardingPage,
+);
+const CatalogPage = lazyPage(() => import('@/features/catalog/CatalogPage.tsx'), (m) => m.CatalogPage);
+const TransferPage = lazyPage(() => import('@/features/transfer/TransferPage.tsx'), (m) => m.TransferPage);
+const PriceListPage = lazyPage(() => import('@/features/catalog/PriceListPage.tsx'), (m) => m.PriceListPage);
+const TemplatesPage = lazyPage(() => import('@/features/estimate/TemplatesPage.tsx'), (m) => m.TemplatesPage);
+const RegionalPricesPage = lazyPage(
+  () => import('@/features/catalog/RegionalPricesPage.tsx'),
+  (m) => m.RegionalPricesPage,
+);
+const ProfilePage = lazyPage(() => import('@/features/profile/ProfilePage.tsx'), (m) => m.ProfilePage);
+const EstimateImportPage = lazyPage(
+  () => import('@/features/estimate/EstimateImportPage.tsx'),
+  (m) => m.EstimateImportPage,
+);
+const EstimateEditorPage = lazyPage(
+  () => import('@/features/estimate/EstimateEditorPage.tsx'),
+  (m) => m.EstimateEditorPage,
+);
+const ActEditorPage = lazyPage(() => import('@/features/acts/ActEditorPage.tsx'), (m) => m.ActEditorPage);
+const ManualClosePage = lazyPage(
+  () => import('@/features/economy/ManualClosePage.tsx'),
+  (m) => m.ManualClosePage,
+);
+const ShoppingListPage = lazyPage(
+  () => import('@/features/shopping/ShoppingListPage.tsx'),
+  (m) => m.ShoppingListPage,
+);
+const ProjectReceiptsPage = lazyPage(
+  () => import('@/features/receipts/ProjectReceiptsPage.tsx'),
+  (m) => m.ProjectReceiptsPage,
+);
+const CashFlowPage = lazyPage(() => import('@/features/cash/CashFlowPage.tsx'), (m) => m.CashFlowPage);
+const InboxPage = lazyPage(() => import('@/features/inbox/InboxPage.tsx'), (m) => m.InboxPage);
+const MaterialCalculatorPage = lazyPage(
+  () => import('@/features/materials/MaterialCalculatorPage.tsx'),
+  (m) => m.MaterialCalculatorPage,
+);
+const TileLayoutPage = lazyPage(
+  () => import('@/features/materials/TileLayoutPage.tsx'),
+  (m) => m.TileLayoutPage,
+);
+const VerifyEmailPage = lazyPage(
+  () => import('@/features/email/VerifyEmailPage.tsx'),
+  (m) => m.VerifyEmailPage,
+);
+const ForgotPasswordPage = lazyPage(
+  () => import('@/features/auth/ForgotPasswordPage.tsx'),
+  (m) => m.ForgotPasswordPage,
+);
+const ResetPasswordPage = lazyPage(
+  () => import('@/features/auth/ResetPasswordPage.tsx'),
+  (m) => m.ResetPasswordPage,
+);
+const PrivacyPage = lazyPage(() => import('@/features/legal/PrivacyPage.tsx'), (m) => m.PrivacyPage);
+const BillingReturnPage = lazyPage(
+  () => import('@/features/billing/BillingReturnPage.tsx'),
+  (m) => m.BillingReturnPage,
+);
+const PhotoMarkupPage = lazyPage(
+  () => import('@/features/photos/markup/PhotoMarkupPage.tsx'),
+  (m) => m.default,
+);
 
 /**
  * Partner alias: /liga stores the referral first-touch (ref=liga) then drops the
@@ -151,7 +200,7 @@ export const appRoutes: RouteObject[] = [
       // «Розмітка на фото» (V233, beta) — full screen over the photo, its own back and «Готово».
       {
         path: '/projects/:projectId/photos/:photoId/markup',
-        element: <Suspense fallback={null}><PhotoMarkupPage /></Suspense>,
+        element: <PhotoMarkupPage />,
       },
       // «Мої гроші» (V135) — the master's own cash movement. Full-screen, and reached from a
       // one-line strip on the home screen rather than a sixth bottom-nav icon.

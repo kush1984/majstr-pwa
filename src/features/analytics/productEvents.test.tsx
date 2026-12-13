@@ -172,7 +172,10 @@ describe('purchase', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const first = returnPage('/billing/return?p=pay-1');
-      await waitFor(() => expect(events()).toEqual(['purchase']), { timeout: 5000 });
+      // Jump the page's 2 s re-read instead of living through it: waited out in real time it ate
+      // most of the test's own 5 s budget, and a loaded full run (CI) went past it.
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      await waitFor(() => expect(events()).toEqual(['purchase']));
       expect(win.dataLayer?.[0]).toEqual({ event: 'purchase', value: 199, currency: 'UAH', transaction_id: 'pay-1' });
       expect(read).toHaveBeenCalledWith('pay-1');
       first.unmount();

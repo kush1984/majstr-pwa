@@ -78,7 +78,7 @@ export function PublicOnlyRoute({ children }: ProtectedRouteProps) {
   return <>{children}</>;
 }
 
-function FullPageSpinner() {
+export function FullPageSpinner() {
   return (
     <div className="flex min-h-dvh items-center justify-center bg-gray-50 text-brand-600">
       <Spinner size="lg" />
