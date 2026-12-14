@@ -438,6 +438,8 @@
   "projects": {
     "filterAwaitingPayment": "Очікує оплату",
     "clientOwes": "Клієнт винен",
+    "progressWork": "Роботи",
+    "progressPaid": "Оплата",
     "awaitingPaymentNotice": "Роботи закрито, але клієнт ще винен {{amount}}. Обʼєкт закриється сам, щойно запишете оплату.",
     "noLiveTitle": "Активних обʼєктів немає",
     "archiveChip": "Архів",

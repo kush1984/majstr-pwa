@@ -438,6 +438,8 @@
   "projects": {
     "filterAwaitingPayment": "Awaiting payment",
     "clientOwes": "Client owes",
+    "progressWork": "Work",
+    "progressPaid": "Paid",
     "awaitingPaymentNotice": "The work is closed, but the client still owes {{amount}}. The object closes by itself once you record the payment.",
     "noLiveTitle": "No active projects",
     "archiveChip": "Archive",

@@ -454,6 +454,17 @@ export interface ProjectResponse {
   estimatesCreated?: number;
   /** What the client still owes (V238) — only on an object «Очікує оплату». */
   clientOwes?: number | null;
+  /** The card's «Роботи N % · Оплата N %» (object-card-progress) — only on an object «В роботі» in the
+   *  list, from the economy's own works axis. */
+  progress?: WorkProgress | null;
+}
+
+/** Mirrors ProjectResponse.WorkProgress — «За договором», «Виконано» (acts + closed by hand) and
+ *  «Отримано» for the work, the same three figures the economy's works axis draws. */
+export interface WorkProgress {
+  contracted: number;
+  done: number;
+  paid: number;
 }
 
 /** Mirrors PortalSummaryRequest (V202). */

@@ -86,3 +86,20 @@ describe('ProjectCard — «Очікує оплату» (V238)', () => {
     expect(screen.queryByTestId('client-owes')).toBeNull();
   });
 });
+
+describe('ProjectCard — «Роботи N % · Оплата N %» on an object «В роботі» (object-card-progress)', () => {
+  it('shows both shares of «За договором», a full payment over unfinished work included', () => {
+    renderCard(project({ stage: 'IN_PROGRESS', progress: { contracted: 10000, done: 6000, paid: 10000 } }));
+    const line = screen.getByTestId('card-progress');
+    expect(line.textContent).toContain('Роботи 60%');
+    expect(line.textContent).toContain('Оплата 100%');
+    expect(screen.getAllByRole('progressbar')).toHaveLength(2);
+  });
+
+  it('nothing without a contract, and nothing on any other stage', () => {
+    renderCard(project({ stage: 'IN_PROGRESS', progress: null }));
+    expect(screen.queryByTestId('card-progress')).toBeNull();
+    renderCard(project({ stage: 'COMPLETED', progress: { contracted: 10000, done: 10000, paid: 10000 } }));
+    expect(screen.queryByTestId('card-progress')).toBeNull();
+  });
+});
