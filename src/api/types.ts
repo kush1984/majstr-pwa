@@ -135,6 +135,9 @@ export interface PlanLimits {
   /** Estimates ever made on his objects still there, the training sample out — read by the
    *  `first_estimate` analytics event only (iteration-gtm-events); counts nothing for a limit. */
   estimatesCreated?: number;
+  /** monobank saves cards for us (`BILLING_TOKENIZATION_ENABLED`) — only then is «Продовжувати
+   *  автоматично» offered anywhere. Optional: an older server sends none, which reads as «no». */
+  autoRenewAvailable?: boolean;
   /** Per-object caps on a one-off paid object (PRO's); null = unlimited. */
   paidObject?: {
     maxEstimatesPerProject: number | null;

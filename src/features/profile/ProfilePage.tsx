@@ -176,7 +176,8 @@ export function ProfilePage() {
           )}
         </div>
 
-        {isPro && (
+        {/* Nothing to switch on while monobank saves no cards — unless one is already saved. */}
+        {isPro && (me?.cardMask || limits?.autoRenewAvailable) && (
           <div className="mb-3 rounded-xl bg-white/[0.08] p-3 text-xs">
             <div className="flex items-center justify-between">
               <span className="text-white/70">{t('billing.autoRenew')}</span>

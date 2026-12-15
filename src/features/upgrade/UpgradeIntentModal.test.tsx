@@ -30,21 +30,24 @@ function withQuery(node: ReactNode, limits?: PlanLimits) {
 }
 
 describe('UpgradeIntentModal — period selection', () => {
+  // monobank saves cards for us — the auto-renew box is offered.
+  const renewable = aPlanLimits({ plan: 'PRO', autoRenewAvailable: true });
+
   it('defaults to the monthly period', async () => {
-    render(withQuery(<UpgradeIntentModal open onClose={() => {}} />));
+    render(withQuery(<UpgradeIntentModal open onClose={() => {}} />, renewable));
     fireEvent.click(screen.getByRole('button', { name: 'Оплатити' }));
     await waitFor(() => expect(billingApi.checkout).toHaveBeenCalledWith('MONTH', true));
   });
 
   it('sends HALF_YEAR when the 6-month card is chosen', async () => {
-    render(withQuery(<UpgradeIntentModal open onClose={() => {}} />));
+    render(withQuery(<UpgradeIntentModal open onClose={() => {}} />, renewable));
     fireEvent.click(screen.getByText('6 місяців'));
     fireEvent.click(screen.getByRole('button', { name: 'Оплатити' }));
     await waitFor(() => expect(billingApi.checkout).toHaveBeenCalledWith('HALF_YEAR', true));
   });
 
   it('sends YEAR when the 12-month card is chosen, with the annual renewal hint', async () => {
-    render(withQuery(<UpgradeIntentModal open onClose={() => {}} />));
+    render(withQuery(<UpgradeIntentModal open onClose={() => {}} />, renewable));
     fireEvent.click(screen.getByText('12 місяців'));
     // The per-month saving is what sells the longer period — it must be on screen.
     expect(screen.getByText(/229 ₴\/міс/)).toBeTruthy();
@@ -56,11 +59,36 @@ describe('UpgradeIntentModal — period selection', () => {
   });
 
   it('passes autoRenew=false when the checkbox is unticked', async () => {
-    render(withQuery(<UpgradeIntentModal open onClose={() => {}} />));
+    render(withQuery(<UpgradeIntentModal open onClose={() => {}} />, renewable));
     fireEvent.click(screen.getByRole('checkbox')); // default on → off
     fireEvent.click(screen.getByRole('button', { name: 'Оплатити' }));
     await waitFor(() => expect(billingApi.checkout).toHaveBeenCalledWith('MONTH', false));
+    expect(screen.getByText('Разова оплата, без автосписань.')).toBeTruthy();
   });
+
+  it('says beside the pay button what the tap commits to', () => {
+    render(withQuery(<UpgradeIntentModal open onClose={() => {}} />, renewable));
+    expect(screen.getByText('Автоматично продовжується щомісяця, 299 ₴. Вимкнути можна будь-коли в Профілі.'))
+      .toBeTruthy();
+    fireEvent.click(screen.getByText('6 місяців'));
+    expect(screen.getByText(/Автоматично продовжується кожні 6 місяців, 1494 ₴/)).toBeTruthy();
+  });
+
+  it('tells how to pay so the card is saved — and only while the box is ticked', () => {
+    render(withQuery(<UpgradeIntentModal open onClose={() => {}} />, renewable));
+    expect(screen.getByText(/через застосунок monobank картка не зберігається/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(screen.queryByText(/через застосунок monobank картка не зберігається/)).toBeNull();
+  });
+
+  it('offers no auto-renew while monobank saves no cards, and pays once', async () => {
+    render(withQuery(<UpgradeIntentModal open onClose={() => {}} />, aPlanLimits({ plan: 'PRO' })));
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.getByText('Разова оплата, без автосписань.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Оплатити' }));
+    await waitFor(() => expect(billingApi.checkout).toHaveBeenCalledWith('MONTH', false));
+  });
+
 
   it('routes to the verify modal (not a toast) when checkout returns EMAIL_NOT_VERIFIED', async () => {
     vi.mocked(billingApi.checkout).mockRejectedValue({
@@ -100,7 +128,8 @@ describe('UpgradeIntentModal — PRO, one object, or the choice (V214)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'PRO · підписка' }));
     fireEvent.click(screen.getByRole('button', { name: 'Оплатити' }));
 
-    await waitFor(() => expect(billingApi.checkout).toHaveBeenCalledWith('MONTH', true));
+    // `free` carries no autoRenewAvailable — tokenization off — so the PRO tab pays once.
+    await waitFor(() => expect(billingApi.checkout).toHaveBeenCalledWith('MONTH', false));
     expect(billingApi.checkoutObject).not.toHaveBeenCalled();
   });
 

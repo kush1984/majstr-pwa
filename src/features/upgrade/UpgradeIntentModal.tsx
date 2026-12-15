@@ -44,6 +44,9 @@ export function UpgradeIntentModal({ open, onClose, mode = 'pro', unlockProjectI
     if (open) setTab(startTab);
   }, [open, startTab]);
 
+  // Offered only where monobank will actually save the card — a box that does nothing is a broken promise.
+  const autoRenewAvailable = limits.data?.autoRenewAvailable === true;
+  const renew = autoRenewAvailable && autoRenew;
   const objectPrice = limits.data?.objectPrice;
   const objectOffered = limits.data?.plan === 'FREE' && objectPrice != null;
   // A paying master, or an older server, only ever sees PRO.
@@ -70,7 +73,7 @@ export function UpgradeIntentModal({ open, onClose, mode = 'pro', unlockProjectI
     }
   };
   const pay = () => startCheckout(() =>
-    shown === 'object' ? billingApi.checkoutObject(unlockProjectId) : billingApi.checkout(period, autoRenew));
+    shown === 'object' ? billingApi.checkoutObject(unlockProjectId) : billingApi.checkout(period, renew));
 
   // Cheapest-per-month last: the eye lands on the annual tariff after seeing the others.
   const periods: { value: BillingPeriod; title: string; price: string; note?: string; badge?: string }[] = [
@@ -94,6 +97,13 @@ export function UpgradeIntentModal({ open, onClose, mode = 'pro', unlockProjectI
     MONTH: t('billing.autoRenewHint'),
     HALF_YEAR: t('billing.autoRenewHintHalfYear'),
     YEAR: t('billing.autoRenewHintYear'),
+  };
+
+  // Said beside the pay button, not only under the box: what this tap commits to.
+  const payNote: Record<BillingPeriod, string> = {
+    MONTH: t('billing.payRenewNoteMonth'),
+    HALF_YEAR: t('billing.payRenewNoteHalfYear'),
+    YEAR: t('billing.payRenewNoteYear'),
   };
 
   const tabs: { value: PurchaseTab; label: string }[] = [
@@ -167,20 +177,28 @@ export function UpgradeIntentModal({ open, onClose, mode = 'pro', unlockProjectI
               ))}
             </div>
 
-            <label className="flex items-start gap-2.5 rounded-xl bg-surface p-3 text-sm text-primary">
-              <input
-                type="checkbox"
-                className="mt-0.5 h-4 w-4 flex-shrink-0 rounded border-border text-brand focus:ring-brand"
-                checked={autoRenew}
-                onChange={(e) => setAutoRenew(e.target.checked)}
-              />
-              <span>
-                {t('billing.autoRenewLabel')}
-                <span className="mt-0.5 block text-xs text-muted">
-                  {autoRenewHint[period]}
+            {autoRenewAvailable && (
+              <label className="flex items-start gap-2.5 rounded-xl bg-surface p-3 text-sm text-primary">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 flex-shrink-0 rounded border-border text-brand focus:ring-brand"
+                  checked={autoRenew}
+                  onChange={(e) => setAutoRenew(e.target.checked)}
+                />
+                <span>
+                  {t('billing.autoRenewLabel')}
+                  <span className="mt-0.5 block text-xs text-muted">
+                    {autoRenewHint[period]}
+                  </span>
+                  {/* monobank: paying in its app saves no card — only a card, Apple Pay or Google Pay do. */}
+                  {autoRenew && (
+                    <span className="mt-1 block text-xs font-semibold text-primary">
+                      {t('billing.autoRenewPayHow')}
+                    </span>
+                  )}
                 </span>
-              </span>
-            </label>
+              </label>
+            )}
           </div>
         )}
         {(withTabs || shown === 'object') && (
@@ -212,6 +230,9 @@ export function UpgradeIntentModal({ open, onClose, mode = 'pro', unlockProjectI
         <Button fullWidth loading={busy} onClick={pay}>
           {shown === 'object' ? t('oneOffObject.pay', { price: objectPrice }) : t('billing.pay')}
         </Button>
+        {shown === 'pro' && (
+          <p className="text-center text-xs text-muted">{renew ? payNote[period] : t('billing.payOneTimeNote')}</p>
+        )}
       </div>
     </Modal>
     {verifyOpen && (
