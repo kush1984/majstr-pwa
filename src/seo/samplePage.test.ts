@@ -143,7 +143,7 @@ describe('the sample page is reachable', () => {
     'kalkulyator-shtukaturky.html',
     'kalkulyator-styazhky.html',
     'kalkulyator-ploshchi-stin.html',
-    'src/features/landing/LandingPage.tsx',
+    'src/features/landing/parts.tsx',
   ])('is linked from %s', (file) => {
     expect(read(file)).toContain('href="/zrazok-koshtorysu"');
   });

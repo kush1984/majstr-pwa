@@ -291,7 +291,7 @@ describe('the pages are reachable', () => {
   });
 
   it('the landing footer links every calculator page', () => {
-    const landing = read('src/features/landing/LandingPage.tsx');
+    const landing = read('src/features/landing/parts.tsx');
     for (const page of ALL_PAGES) expect(landing).toContain(`href="${new URL(page.url).pathname}"`);
   });
 

@@ -70,6 +70,7 @@ export default {
           line: v('l-line'),
           amber: v('l-amber'),
           'amber-deep': v('l-amber-deep'),
+          'amber-ink': v('l-amber-ink'),
           blue: v('l-blue'),
           muted: v('l-muted'),
         },

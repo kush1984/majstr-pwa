@@ -112,7 +112,7 @@ describe('the sample act page is reachable', () => {
     'kalkulyator-styazhky.html',
     'kalkulyator-ploshchi-stin.html',
     'zrazok-koshtorysu.html',
-    'src/features/landing/LandingPage.tsx',
+    'src/features/landing/parts.tsx',
   ])('is linked from %s', (file) => {
     expect(read(file)).toContain('href="/zrazok-akta"');
   });

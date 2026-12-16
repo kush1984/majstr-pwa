@@ -66,6 +66,91 @@
     "readOnlyBadge": "View only"
   },
   "landing": {
+    "v2": {
+      "nav": {
+        "how": "How it works",
+        "pricing": "Pricing",
+        "faq": "Questions"
+      },
+      "hero": {
+        "badge": "Renovation estimate app — on your phone",
+        "titleBefore": "An estimate for the client ",
+        "titleAccent": "in 5 minutes",
+        "titleAfter": " — right on site",
+        "lede": "Pick a template, enter the measurements — and the estimate is ready. The client signs it on the phone before the work starts, so later there is no «that is not what we agreed».",
+        "check1": "100+ work templates and your prices",
+        "check2": "The client signs on the phone, no sign-up",
+        "check3": "Acts and payments: who owes what",
+        "check4": "Material calculator and shopping list",
+        "free_one": "Free — {{count}} project, no card.",
+        "free_other": "Free — {{count}} projects, no card.",
+        "pro": "PRO — {{price}} ₴/mo."
+      },
+      "how": {
+        "title": "How it works",
+        "sub": "From measurements to payment — all on one phone.",
+        "step1Title": "Measure the project",
+        "step1Text": "Enter the room sizes — wall and floor areas and the perimeter are counted for you. Windows and doors are subtracted.",
+        "step2Title": "Make the estimate",
+        "step2Text": "Pick a work template; quantities come from the measurements, prices from your catalog. You can dictate it, and «Compare» opens prices for this work on popular sites in one tap.",
+        "step3Title": "Send it to the client — they sign on the phone",
+        "step3Text": "The client opens the link without signing up, sees every line and taps «Sign». A signed estimate does not change without the client signing again. PDF in one tap.",
+        "step4Title": "Hand over the work with acts — and get paid",
+        "step4Text": "After a stage the client confirms the act. You see how much they paid and how much they owe, and they can pay right from the page — to your card or IBAN via QR — the money goes straight to you.",
+        "shot1Alt": "Bathroom measurements in Majstr: wall and floor areas, perimeter",
+        "shot2Alt": "Bathroom renovation estimate with sections and a total",
+        "shot3Alt": "The client's estimate page with the «Sign» button",
+        "shot4Alt": "A project in Majstr: the client paid part and owes the rest"
+      },
+      "reviews": {
+        "summary": "★ {{average}} of 5 — masters' rating",
+        "count_one": "{{count}} review",
+        "count_other": "{{count}} reviews",
+        "more": "More reviews"
+      },
+      "more": {
+        "title": "What else Majstr does",
+        "item1Title": "Materials",
+        "item1Text": "How much tile, adhesive and grout to buy — and a ready shopping list.",
+        "item2Title": "My money",
+        "item2Text": "What came in, what you spent and earned — for a week or a month, across all projects.",
+        "item3Title": "Offline",
+        "item3Text": "Works even in a basement and syncs by itself as soon as there is a connection.",
+        "item4Title": "Work catalog",
+        "item4Text": "1000+ works with market prices — and compare with prices on other sites in one tap.",
+        "item5Title": "Material receipts",
+        "item5Text": "A receipt photo in the act — and the client sees what they pay for.",
+        "item6Title": "PDF with your logo",
+        "item6Text": "Estimate and act as PDF; on PRO — with your logo."
+      },
+      "pricing": {
+        "title": "What it costs",
+        "freeTitle": "Free",
+        "freePrice": "0 ₴",
+        "freeText_one": "{{count}} project, estimates, client signature, PDF, acts. No card.",
+        "freeText_other": "{{count}} projects, estimates, client signature, PDF, acts. No card.",
+        "objectTitle": "One more project",
+        "objectPrice": "{{price}} ₴",
+        "objectText": "One-off, no subscription — the project is yours for good.",
+        "proTitle": "PRO",
+        "proPrice": "{{price}} ₴/mo.",
+        "proPeriods": "Half a year — {{half}} ₴ ({{halfMonth}} ₴/mo) · Year — {{year}} ₴ ({{yearMonth}} ₴/mo)",
+        "proText": "No limit on projects and estimates, room sketch recognition from a photo, logo on the PDF, {{photos}} photos per project.",
+        "proAlso": "Also: {{list}}.",
+        "proExtra": {
+          "measurementsEconomy": "measurements and project economy",
+          "estimateImport": "estimate import",
+          "receiptReading": "reading receipts without a QR code"
+        },
+        "ctaFree": "Try it free",
+        "ctaStart": "Start free"
+      },
+      "final": {
+        "title": "Your first estimate — today",
+        "text_one": "Create a project, make the estimate and send it to the client. {{count}} project free, no card.",
+        "text_other": "Create a project, make the estimate and send it to the client. {{count}} projects free, no card."
+      }
+    },
     "navSignIn": "Sign in",
     "navFeatures": "Features",
     "navHow": "How it works",
@@ -145,7 +230,7 @@
     "control3": "Nobody can change a signed estimate",
     "faqTitle": "Questions and answers",
     "faqQ1": "How much does Majstr cost?",
-    "faqA1": "The base plan is free: two projects with the client portal, online signing, PDF and photos. Need one more project — pay for it once, 149 ₴, no subscription. PRO is a paid subscription (monthly or yearly) that removes the project limit and adds photo recognition and estimate import.",
+    "faqA1": "The base plan is free: two projects with the client portal, online signing, PDF and photos. Need one more project — pay for it once, 149 ₴, no subscription. PRO is a paid subscription for a month, half a year or a year: no project limit, with sketch recognition from a photo and your logo on the PDF.",
     "faqQ2": "Does the client need to register to sign an estimate?",
     "faqA2": "No. The client opens a link on their phone, reviews the estimate line by line and signs online — no registration and no app.",
     "faqQ3": "Does Majstr work offline?",
@@ -3340,7 +3425,8 @@
     "items": {
       "whatsNew": "After an update you now see what changed. Every change is in Profile, the «App version» row.",
       "objectProgress": "An object card «In progress» shows how much work is done and how much is paid — no need to open the economy.",
-      "samplePdf": "The estimate and act samples on the website now download as PDF — show a client what the document will look like."
+      "samplePdf": "The estimate and act samples on the website now download as PDF — show a client what the document will look like.",
+      "newLanding": "A new majstr.pro home page: how it works, prices and masters' reviews — easy to show colleagues."
     },
     "inHistory": {
       "whatsNew": "After an update you now see what changed."

@@ -2956,6 +2956,12 @@ export interface PublicAppReview {
   publishedAt: string;
 }
 
+/** `GET /api/public/app-reviews/summary` — every PUBLISHED rating; `average` (one decimal) null at zero. */
+export interface PublicAppReviewSummary {
+  count: number;
+  average: number | null;
+}
+
 /** The 24 oblasts and Kyiv city (V219) — mirrors the backend `Region` enum; labels in `regions.*`. */
 export const REGIONS = [
   'VINNYTSIA', 'VOLYN', 'DNIPRO', 'DONETSK', 'ZHYTOMYR', 'ZAKARPATTIA', 'ZAPORIZHZHIA', 'IVANO_FRANKIVSK',

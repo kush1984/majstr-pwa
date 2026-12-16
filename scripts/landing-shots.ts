@@ -8,6 +8,12 @@
 // pixels every run. The client portal is the backend's own static page, read from the sibling
 // repo (MAJSTR_BACKEND_DIR, default ../majstr-backend) and fed the same demo estimate.
 //
+// The new landing's «Як це працює» (LandingV2, 2026-12-16) is four more screens of ONE demo object —
+// «Ванна, вул. Садова 14», client Олег Петренко, master Андрій Майстренко, ≈ 56 000 ₴, one signed act, the
+// client owes 15 000 ₴ — at 390 × 844 and deviceScaleFactor 2, WebP plus a JPEG fallback. Their API answers are
+// RECORDED from a local backend once (scripts/landing-fixtures/how.json, `--record`, see recordHow) and replayed
+// here, so the screens carry the server's real shapes and the run still needs no backend.
+//
 // Output: public/landing/*.webp. Playwright only writes PNG/JPEG, so each PNG is re-encoded to
 // WebP by the same Chromium through a canvas — no image dependency.
 //
@@ -228,10 +234,10 @@ async function startVite(): Promise<ChildProcess> {
   throw new Error(`Vite did not start on ${APP}`);
 }
 
-async function newPage(browser: Browser): Promise<Page> {
+async function newPage(browser: Browser, scale = 3): Promise<Page> {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
-    deviceScaleFactor: 3,
+    deviceScaleFactor: scale,
     isMobile: true,
     hasTouch: true,
     locale: 'uk-UA',
@@ -266,7 +272,7 @@ async function newPage(browser: Browser): Promise<Page> {
 }
 
 /** PNG from Playwright → WebP by the same Chromium, through a canvas. */
-async function saveWebp(page: Page, name: string): Promise<void> {
+async function saveWebp(page: Page, name: string, jpegToo = false): Promise<void> {
   // Let fonts, transitions and the last fetch settle; a half-faded sheet is not a screenshot.
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(600);
@@ -280,17 +286,188 @@ async function saveWebp(page: Page, name: string): Promise<void> {
     canvas.width = img.naturalWidth;
     canvas.height = img.naturalHeight;
     canvas.getContext('2d')!.drawImage(img, 0, 0);
-    return canvas.toDataURL('image/webp', 0.86);
+    return [canvas.toDataURL('image/webp', 0.86), canvas.toDataURL('image/jpeg', 0.78)];
   }, png.toString('base64'));
   await encoder.close();
-  writeFileSync(path.join(outDir, `${name}.webp`), Buffer.from(dataUrl.split(',')[1], 'base64'));
-  console.log(`  ✓ ${name}.webp`);
+  const [webp, jpeg] = dataUrl;
+  writeFileSync(path.join(outDir, `${name}.webp`), Buffer.from(webp.split(',')[1], 'base64'));
+  if (jpegToo) writeFileSync(path.join(outDir, `${name}.jpg`), Buffer.from(jpeg.split(',')[1], 'base64'));
+  console.log(`  ✓ ${name}.webp${jpegToo ? ' + .jpg' : ''}`);
+}
+
+// ---- «Як це працює» (LandingV2): recorded answers of the demo object --------------------------------
+
+const HOW_FILE = path.join(root, 'scripts', 'landing-fixtures', 'how.json');
+
+interface HowFixtures {
+  projectId: string;
+  estimateId: string;
+  /** "GET /api/projects/…" → the body the local backend answered. */
+  api: Record<string, unknown>;
+  /** What the client's page read off `/api/public/estimates/{token}` (the estimate's own link, `?t=`). */
+  portal: Record<string, unknown>;
+}
+
+/** The estimate as it looked BEFORE the signature — step 2 is «Склади кошторис», not a signed one. */
+function asDraft(body: unknown): unknown {
+  const e = body as Record<string, unknown>;
+  const items = (e.items as Array<Record<string, unknown>>).map((i) => ({ ...i, closedByActs: null }));
+  return { ...e, status: 'DRAFT', signedAt: null, reopenBlock: null, items };
+}
+
+/** The client's page before he signed: the «Підписати» button is the one thing that frame has to show. */
+function asUnsigned(view: Record<string, unknown>): Record<string, unknown> {
+  return { ...view, status: 'SENT', signature: null };
+}
+
+async function newHowPage(browser: Browser, how: HowFixtures): Promise<Page> {
+  const page = await newPage(browser, 2);
+  const draftPath = `/api/estimates/${how.estimateId}`;
+  await page.context().route(`${API}/**`, async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: cors() });
+      return;
+    }
+    const key = `${req.method()} ${url.pathname}`;
+    if (!(key in how.api)) {
+      unanswered.add(key);
+      await route.fulfill({ status: 404, headers: cors(), contentType: 'application/json', body: '{}' });
+      return;
+    }
+    const body = url.pathname === draftPath ? asDraft(how.api[key]) : how.api[key];
+    await route.fulfill({ status: 200, headers: cors(), contentType: 'application/json', body: JSON.stringify(body) });
+  });
+  await page.context().route(`${PORTAL}/api/public/estimates/**`, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(asUnsigned(how.portal)) }));
+  return page;
+}
+
+async function shootHow(browser: Browser): Promise<void> {
+  const how = JSON.parse(readFileSync(HOW_FILE, 'utf8')) as HowFixtures;
+  const object = `${APP}/projects/${how.projectId}`;
+
+  // 1. Заміри: the room with its walls (minus the door), floor and perimeter.
+  let page = await newHowPage(browser, how);
+  await page.goto(`${object}?tab=measurements`, { waitUntil: 'commit' });
+  await page.getByText('Підлога', { exact: true }).first().waitFor();
+  await page.getByText(/Кімнати/i).first().evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await page.evaluate(() => window.scrollBy(0, -12));
+  await saveWebp(page, 'how-1-measure', true);
+  await page.context().close();
+
+  // 2. The estimate: sections, lines, the total.
+  page = await newHowPage(browser, how);
+  await page.goto(`${APP}/estimates/${how.estimateId}`, { waitUntil: 'commit' });
+  await page.getByText('Демонтаж плитки').first().waitFor();
+  await saveWebp(page, 'how-2-estimate', true);
+  await page.context().close();
+
+  // 3. The client's page with «Підписати» — the backend's own portal.
+  page = await newHowPage(browser, how);
+  await page.goto(`${PORTAL}/portal/?t=demo`);
+  const sign = page.getByRole('button', { name: 'Підписати' }).first();
+  await sign.waitFor();
+  await sign.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  await page.evaluate(() => window.scrollBy(0, 40));
+  await saveWebp(page, 'how-3-portal', true);
+  await page.context().close();
+
+  // 4. The object's money: accepted by the act, paid, «Заборгованість замовника» 15 000 ₴.
+  page = await newHowPage(browser, how);
+  await page.goto(`${object}?tab=economy`, { waitUntil: 'commit' });
+  await page.getByText('За договором').first().waitFor();
+  await page.getByText('За договором').first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await saveWebp(page, 'how-4-money', true);
+  await page.context().close();
+}
+
+/**
+ * `npm run landing:shots -- --record`: walks the same four screens against a REAL local backend and writes
+ * what it answered to scripts/landing-fixtures/how.json. Needs the demo object on that backend
+ * (scripts/landing-demo-seed.mjs prints the env below) — nothing else ever reads a backend.
+ *
+ *   MAJSTR_DEMO_EMAIL, MAJSTR_DEMO_PASSWORD, MAJSTR_DEMO_PROJECT, MAJSTR_DEMO_ESTIMATE, MAJSTR_DEMO_SHARE
+ *   MAJSTR_BACKEND_URL (default http://localhost:8080)
+ */
+async function recordHow(browser: Browser): Promise<void> {
+  const backend = process.env.MAJSTR_BACKEND_URL ?? 'http://localhost:8080';
+  const env = (k: string) => {
+    const v = process.env[k];
+    if (!v) throw new Error(`--record needs ${k}`);
+    return v;
+  };
+  const projectId = env('MAJSTR_DEMO_PROJECT');
+  const estimateId = env('MAJSTR_DEMO_ESTIMATE');
+  const login = await fetch(`${backend}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: env('MAJSTR_DEMO_EMAIL'), password: env('MAJSTR_DEMO_PASSWORD') }),
+  });
+  const tokens = (await login.json()) as { accessToken: string; refreshToken: string };
+  const auth = { Authorization: `Bearer ${tokens.accessToken}` };
+  const portal = (await (await fetch(`${backend}/api/public/estimates/${env('MAJSTR_DEMO_SHARE')}`)).json()) as Record<string, unknown>;
+
+  const api: Record<string, unknown> = {};
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  await context.addInitScript((t) => {
+    localStorage.setItem('majstr.accessToken', t.accessToken);
+    localStorage.setItem('majstr.refreshToken', t.refreshToken);
+  }, tokens);
+  await context.route(/^https?:\/\/(?!localhost|api\.majstr\.test)/, (r) => r.abort());
+  await context.route(`${API}/**`, async (route) => {
+    const req = route.request();
+    if (req.method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: cors() });
+      return;
+    }
+    const url = new URL(req.url());
+    // The backend allows its own app origin only; a request with no Origin is not a CORS request at all.
+    const { origin: _origin, ...headers } = req.headers();
+    const response = await route.fetch({ url: backend + url.pathname + url.search, headers: { ...headers, ...auth } });
+    const text = await response.text();
+    if (req.method() === 'GET' && response.ok() && text) api[`GET ${url.pathname}`] = JSON.parse(text);
+    await route.fulfill({ status: response.status(), headers: cors(), contentType: 'application/json', body: text });
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(90_000);
+  for (const target of [`/projects/${projectId}?tab=measurements`, `/estimates/${estimateId}`, `/projects/${projectId}?tab=economy`]) {
+    await page.goto(APP + target);
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(1500);
+  }
+  await context.close();
+  // No real address in a committed file: the demo master's login becomes a placeholder.
+  const scrub = (v: unknown) => JSON.parse(JSON.stringify(v).replaceAll(env('MAJSTR_DEMO_EMAIL'), 'andrii@majstr.pro')) as unknown;
+  mkdirSync(path.dirname(HOW_FILE), { recursive: true });
+  writeFileSync(HOW_FILE, JSON.stringify({ projectId, estimateId, api: scrub(api), portal: scrub(portal) }, null, 2) + '\n');
+  console.log(`  ✓ ${path.relative(root, HOW_FILE)} (${Object.keys(api).length} answers)`);
 }
 
 async function main(): Promise<void> {
   mkdirSync(outDir, { recursive: true });
   const vite = await startVite();
   const browser = await chromium.launch();
+  if (process.argv.includes('--record')) {
+    try {
+      await recordHow(browser);
+    } finally {
+      await browser.close();
+      vite.kill();
+    }
+    return;
+  }
+  // `-- --how`: only the four «Як це працює» screens, leaving the older five untouched.
+  if (process.argv.includes('--how')) {
+    try {
+      await shootHow(browser);
+    } finally {
+      await browser.close();
+      vite.kill();
+    }
+    return;
+  }
   try {
     // 1. The estimate editor: a draft, the next-step block offering «Надіслати клієнту».
     let page = await newPage(browser);
@@ -333,6 +510,9 @@ async function main(): Promise<void> {
     await page.getByText('Аванс').first().waitFor();
     await saveWebp(page, 'shot-money');
     await page.context().close();
+
+    // 6-9. The new landing's «Як це працює».
+    await shootHow(browser);
   } finally {
     await browser.close();
     vite.kill();

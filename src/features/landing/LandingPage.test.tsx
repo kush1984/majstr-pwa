@@ -4,7 +4,10 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import '@/lib/i18n.ts';
-import { FAQ_COUNT, LandingPage } from './LandingPage.tsx';
+import { FAQ_COUNT, LandingPage, LandingV1 } from './LandingPage.tsx';
+import { withWordsFirst } from './parts.tsx';
+import { FREE_LIMITS, PLAN_PRICES, PRO_LIMITS, proExtras } from '@/features/plan/planPrices.ts';
+import type { PublicAppReview } from '@/api/types.ts';
 import uk from '@/locales/uk.json';
 
 function renderLanding() {
@@ -21,9 +24,10 @@ const llmsTxt = () => readFileSync(path.join(root, 'public', 'llms.txt'), 'utf8'
 
 /**
  * The landing is a promise the app has to keep. These words have each been on a draft of it and
- * each describes something Majstr does not have: team accounts, companies, analytics, reviews.
+ * each describes something Majstr does not have: team accounts, companies, analytics. («відгук» left the
+ * list on 2026-12-16: masters' reviews of Majstr are real since V218 and the page shows them.)
  */
-const NOT_A_PROMISE_WE_KEEP = ['команд', 'компаній', 'аналітик', 'відгук'];
+const NOT_A_PROMISE_WE_KEEP = ['команд', 'компаній', 'аналітик'];
 
 describe('LandingPage', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
@@ -99,10 +103,112 @@ describe('the FAQ structured data', () => {
     const blocks = [...indexHtml().matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
       .map((m) => JSON.parse(m[1]) as { '@type': string; mainEntity?: Array<{ name: string; acceptedAnswer: { text: string } }> });
     const faq = blocks.find((b) => b['@type'] === 'FAQPage');
-    const landing = uk.landing as Record<string, string>;
+    const landing = uk.landing as unknown as Record<string, string>;
 
     expect(faq?.mainEntity?.map((q) => [q.name, q.acceptedAnswer.text])).toEqual(
       Array.from({ length: FAQ_COUNT }, (_, i) => [landing[`faqQ${i + 1}`], landing[`faqA${i + 1}`]]),
     );
+  });
+});
+
+function review(over: Partial<PublicAppReview>): PublicAppReview {
+  return {
+    authorName: 'Олена К.', trades: [], rating: 5, text: null, monthsInMajstr: 3, estimates: 0,
+    signedEstimates: 0, publishedAt: '2026-12-01T00:00:00Z', ...over,
+  };
+}
+
+/** Both public review calls answered: the list, then the summary over every published rating. */
+function stubReviews(rows: PublicAppReview[], summary: { count: number; average: number | null }) {
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve({
+    ok: true,
+    json: () => Promise.resolve(url.endsWith('/summary') ? summary : rows),
+  })));
+}
+
+describe('LandingPage — the 2026-12-16 page (LANDING_V2)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('runs the blocks in the agreed order, «Повний контроль» gone, three nav links', () => {
+    renderLanding();
+    const ids = [...document.querySelectorAll('section[id]')].map((s) => s.id);
+    expect(ids).toEqual(['how', 'more', 'pricing', 'faq']);
+    expect(screen.queryByText('Професійний вигляд і повний контроль')).toBeNull();
+    for (const name of ['Як працює', 'Ціни', 'Питання']) {
+      expect(screen.getAllByRole('link', { name }).some((a) => a.getAttribute('href')?.startsWith('#'))).toBe(true);
+    }
+  });
+
+  it('prints every price and limit from planPrices.ts, never typed into the page', () => {
+    renderLanding();
+    const text = document.body.textContent ?? '';
+    expect(text).toContain(`PRO — ${PLAN_PRICES.proMonth} ₴/міс.`);
+    expect(text).toContain(`Безкоштовно — ${FREE_LIMITS.objects} об'єкти, без картки.`);
+    expect(text).toContain(`${PLAN_PRICES.oneObject} ₴`);
+    expect(text).toContain(`Пів року — ${PLAN_PRICES.proHalfYear} ₴ (249 ₴/міс) · Рік — ${PLAN_PRICES.proYear} ₴ (229 ₴/міс)`);
+    expect(text).toContain(`${PRO_LIMITS.photosPerObject} фото на об'єкт`);
+    // The static first-paint copy in index.html and llms.txt are typed by hand — held to the same figures.
+    for (const [where, copy] of [['index.html', indexHtml()], ['llms.txt', llmsTxt()]]) {
+      for (const figure of [`${PLAN_PRICES.proMonth} ₴`, `${PLAN_PRICES.oneObject} ₴`, `${PRO_LIMITS.photosPerObject} фото`]) {
+        expect(copy, `${where}: ${figure}`).toContain(figure);
+      }
+    }
+    // The FAQ is static text mirrored in index.html — it has to name the same one-off price.
+    expect((uk.landing as unknown as Record<string, string>).faqA1).toContain(`${PLAN_PRICES.oneObject} ₴`);
+  });
+
+  it('keeps the click labels, and adds pricing:<plan> and more:<n>', () => {
+    renderLanding();
+    const labels = [...document.querySelectorAll('[data-track]')].map((el) => el.getAttribute('data-track'));
+    for (const l of ['hero:register', 'hero:sample', 'nav:register', 'nav:menu', 'faq:1', 'final:register',
+      'pricing:free', 'pricing:object', 'pricing:pro', 'more:1', 'more:6']) {
+      expect(labels, l).toContain(l);
+    }
+  });
+
+  it('a PRO extra appears exactly when its temporary FREE unlock is switched off', () => {
+    const on = { measurementsEconomy: true, estimateImport: true, receiptReading: true };
+    expect(proExtras(on)).toEqual([]);
+    expect(proExtras({ ...on, estimateImport: false })).toEqual(['estimateImport']);
+    expect(proExtras({ measurementsEconomy: false, estimateImport: false, receiptReading: false }))
+      .toEqual(['measurementsEconomy', 'estimateImport', 'receiptReading']);
+    // Today every unlock is on: the PRO card names no extra, so it promises nothing FREE already has.
+    renderLanding();
+    expect(document.body.textContent).not.toContain('Також:');
+    expect(screen.getAllByText(/^PRO$/).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('reviews: the summary from /summary, words first, three cards and «Ще відгуки»', async () => {
+    stubReviews([
+      review({ authorName: 'А. Б.' }),
+      review({ authorName: 'В. Г.', text: 'Зручно' }),
+      review({ authorName: 'Д. Е.' }),
+      review({ authorName: 'Є. Ж.', text: 'Швидко' }),
+    ], { count: 17, average: 4.8 });
+    renderLanding();
+
+    expect(await screen.findByText('★ 4,8 з 5 — оцінка майстрів')).toBeTruthy();
+    expect(screen.getByText(/17 відгуків/)).toBeTruthy();
+    const names = [...document.querySelectorAll('figure .font-bold')].map((n) => n.textContent);
+    expect(names).toEqual(['В. Г.', 'Є. Ж.', 'А. Б.']);
+    screen.getByRole('button', { name: 'Ще відгуки' }).click();
+    expect(await screen.findByText('Д. Е.')).toBeTruthy();
+  });
+
+  it('no published review — no block and no empty space', async () => {
+    stubReviews([], { count: 0, average: null });
+    renderLanding();
+    await Promise.resolve();
+    expect(document.getElementById('reviews')).toBeNull();
+  });
+
+  it('withWordsFirst keeps the server order inside each group', () => {
+    const rows = [review({ authorName: '1' }), review({ authorName: '2', text: 'x' }), review({ authorName: '3', text: 'y' })];
+    expect(withWordsFirst(rows).map((r) => r.authorName)).toEqual(['2', '3', '1']);
+  });
+
+  it('the previous landing still renders — one line brings it back', () => {
+    render(<MemoryRouter><LandingV1 /></MemoryRouter>);
+    expect(screen.getByText('Професійний вигляд і повний контроль')).toBeTruthy();
   });
 });

@@ -45,6 +45,7 @@
   --l-graphite-2: 74 49 34;     /* #4a3122 — ink hover */
   --l-amber: 245 130 31;        /* #f5821f — bright orange */
   --l-amber-deep: 224 108 0;    /* #e06c00 */
+  --l-amber-ink: 194 94 0;      /* #c25e00 — accent TEXT on paper/white: 3.8:1 (amber-deep is 2.96) */
   --l-blue: 138 106 62;         /* #8a6a3e — warm bronze */
   --l-muted: 112 92 71;         /* #705c47 */
 
