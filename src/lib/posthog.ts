@@ -79,6 +79,9 @@ interface EventMap {
   beta_feedback_sent: { feature: 'PHOTO_MARKUP' };
   // «Взяти з чеків обʼєкта» (V235): how many object receipts went into the act at once.
   act_receipt_from_object: { count: number };
+  /** «Потрібен акт з КЕП для компанії?» on the act's «Що далі?» — a tap on the way to Diia. Only that it
+   *  happened: how many masters need a qualified-signature act before we integrate Дія.Підпис. */
+  act_kep_hint_click: undefined;
   /**
    * Dictation is the ONE flow here where PostHog is not a second opinion but the only possible
    * source. `parse` persists nothing at all, and `commit` goes through `appendItems`, which

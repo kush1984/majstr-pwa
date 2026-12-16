@@ -1,6 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/Button.tsx';
+import { InfoPopover } from '@/components/InfoPopover.tsx';
+import { track } from '@/lib/posthog.ts';
 import type { WorkActStatus } from '@/api/types.ts';
+
+/** Diia's own page on signing a document with Дія.Підпис — the working road until we integrate it. */
+export const DIIA_SIGN_URL = 'https://diia.gov.ua/services/pidpisannya-dokumentiv';
 
 /**
  * «Що далі?» at the end of the act — the act's twin of `EstimateNextStep` (owner, 2026-12-08:
@@ -38,6 +43,23 @@ export function ActNextStep({
         {signed
           ? <SecondaryAction icon="🔗" label={t('acts.nextStep.shareSigned')} onClick={onShare} />
           : <SecondaryAction icon="📄" label={t('acts.nextStep.pdf')} onClick={onPdf} />}
+      </div>
+      {/* Masters working for companies ask for an act with legal force (КЕП). We do not integrate
+          Дія.Підпис yet — the road is our PDF signed in Diia. Never says a Majstr confirmation IS a
+          qualified signature (the «Підтвердити приймання робіт» rule). The master's screen only. */}
+      <div className="mt-2 flex items-start gap-1 border-t border-border pt-2">
+        <a
+          href={DIIA_SIGN_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => track('act_kep_hint_click')}
+          className="flex min-h-[44px] flex-1 items-center text-xs leading-snug text-muted underline decoration-border underline-offset-2"
+        >
+          {t('acts.nextStep.kepHint')}
+        </a>
+        <span className="flex min-h-[44px] items-center">
+          <InfoPopover text={t('acts.nextStep.kepInfo')} label={t('acts.nextStep.kepInfoLabel')} />
+        </span>
       </div>
     </section>
   );

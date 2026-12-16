@@ -1190,7 +1190,10 @@
       "showLink": "🔗 Show the link",
       "signHere": "The client is here — sign on the spot",
       "pdf": "📄 Open the PDF",
-      "shareSigned": "Share the signed act"
+      "shareSigned": "Share the signed act",
+      "kepHint": "Need an act with a qualified e-signature for a company? Download the PDF and sign it in Diia →",
+      "kepInfo": "A confirmation in Majstr records who accepted the work and when. Companies usually ask for an act signed with a qualified electronic signature: download the PDF and sign it in Diia — free.",
+      "kepInfoLabel": "What an act with a qualified e-signature is"
     },
     "generate": "Generate act",
     "actions": "Act actions",
@@ -3426,7 +3429,8 @@
       "whatsNew": "After an update you now see what changed. Every change is in Profile, the «App version» row.",
       "objectProgress": "An object card «In progress» shows how much work is done and how much is paid — no need to open the economy.",
       "samplePdf": "The estimate and act samples on the website now download as PDF — show a client what the document will look like.",
-      "newLanding": "A new majstr.pro home page: how it works, prices and masters' reviews — easy to show colleagues."
+      "newLanding": "A new majstr.pro home page: how it works, prices and masters' reviews — easy to show colleagues.",
+      "actKepHint": "An act for a company: a hint on signing it with a qualified e-signature in Diia."
     },
     "inHistory": {
       "whatsNew": "After an update you now see what changed."
