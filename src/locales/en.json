@@ -3341,6 +3341,9 @@
       "whatsNew": "After an update you now see what changed. Every change is in Profile, the «App version» row.",
       "objectProgress": "An object card «In progress» shows how much work is done and how much is paid — no need to open the economy.",
       "samplePdf": "The estimate and act samples on the website now download as PDF — show a client what the document will look like."
+    },
+    "inHistory": {
+      "whatsNew": "After an update you now see what changed."
     }
   },
   "calcCarry": {

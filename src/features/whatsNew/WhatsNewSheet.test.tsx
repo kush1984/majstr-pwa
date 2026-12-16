@@ -71,4 +71,16 @@ describe('WhatsNewSheet', () => {
     );
     expect(screen.queryByRole('button', { name: /Подивитися/ })).toBeNull();
   });
+
+  it('in the history a point does not send him to the history he is reading', () => {
+    render(withMe(
+      <WhatsNewModal open title={['whatsNew.historyTitle']}
+        sections={[{ version: '1.111.0', items: [{ id: 'whatsNew' }, { id: 'samplePdf' }] }]} onClose={() => {}} />,
+      '2026-01-01T00:00:00Z',
+    ));
+    expect(screen.getByText('Після оновлення тепер видно, що саме змінилось.')).toBeTruthy();
+    expect(screen.queryByText(/Версія застосунку/)).toBeNull();
+    // A point without a history wording reads as in the update sheet.
+    expect(screen.getByText(/зразки кошторису й акта тепер можна завантажити в PDF/)).toBeTruthy();
+  });
 });

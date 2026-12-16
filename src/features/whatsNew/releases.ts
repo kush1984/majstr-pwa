@@ -23,6 +23,7 @@ export interface Release {
 }
 
 export const RELEASES: Release[] = [
+  { version: '1.111.1', technical: true },
   { version: '1.111.0', items: [{ id: 'whatsNew', to: '/profile' }, { id: 'samplePdf' }], minor: true },
   { version: '1.110.0', technical: true },
   { version: '1.109.0', items: [{ id: 'objectProgress', to: '/projects' }] },

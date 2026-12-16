@@ -59,14 +59,16 @@ export function WhatsNewModal({ open, title, items, minor = false, sections, onC
     void navigate(to);
   };
 
-  const list = (points: WhatsNewItem[], alsoMinor: boolean) => (
+  // In the profile's history a point may read shorter (`whatsNew.inHistory.<id>`): «…у Профілі, рядок «Версія
+  // застосунку»» says where the history is, and the master is already in it.
+  const list = (points: WhatsNewItem[], alsoMinor: boolean, inHistory = false) => (
     <>
       <ul className="space-y-3">
       {points.map(({ id, to }) => (
         <li key={id} className="flex gap-2.5 text-sm text-primary">
           <span aria-hidden="true" className="font-bold text-brand">•</span>
           <span className="min-w-0 flex-1">
-            {t(`whatsNew.items.${id}`)}
+            {t(inHistory ? [`whatsNew.inHistory.${id}`, `whatsNew.items.${id}`] : `whatsNew.items.${id}`)}
             {/* Nowhere to go when it is the page already open (the history lives in the profile). */}
             {to && to !== pathname && (
               <button
@@ -94,7 +96,7 @@ export function WhatsNewModal({ open, title, items, minor = false, sections, onC
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
               {t('whatsNew.version', { version: s.version })}
             </h3>
-            {list(s.items, s.minor === true)}
+            {list(s.items, s.minor === true, true)}
           </section>
         ))}
       </div>
