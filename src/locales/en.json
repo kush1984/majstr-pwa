@@ -71,6 +71,7 @@
     "navHow": "How it works",
     "navFaq": "FAQ",
     "navMenu": "Menu",
+    "stickyCta": "Start for free",
     "ctaTry": "Try it free",
     "heroBadge": "Estimates for tradespeople and foremen, right from your phone",
     "heroLine1": "Price the job.",
@@ -386,6 +387,7 @@
     "emailTakenLogin": "This email is already registered — Log in",
     "emailSuggestion": "Did you mean {{email}}?",
     "missingFields": "Still missing: {{fields}}",
+    "googleInAppHint": "You opened this page in an app's built-in browser (Instagram, Facebook, TikTok…), where Google sign-in does not work. Open it in Chrome or Safari (⋯ → «Open in browser») — or sign up with email below.",
     "orWithEmail": "or with email",
     "googleConsentPre": "By continuing with Google you agree to the",
     "googleFailed": "Could not sign in with Google. Try again or sign in with email."
@@ -3326,5 +3328,28 @@
     "taken": { "estimate": "In the estimate", "measurements": "In measurements" },
     "takenBoth": "Estimate · measurements",
     "hiddenBadge": "Hidden works"
+  },
+  "whatsNew": {
+    "title": "What's new in version {{version}}",
+    "historyTitle": "What's new",
+    "historyLink": "What's new",
+    "version": "Version {{version}}",
+    "look": "Take a look",
+    "ok": "Got it",
+    "minor": "plus small improvements and fixes",
+    "items": {
+      "whatsNew": "After an update you now see what changed. Every change is in Profile, the «App version» row.",
+      "objectProgress": "An object card «In progress» shows how much work is done and how much is paid — no need to open the economy.",
+      "samplePdf": "The estimate and act samples on the website now download as PDF — show a client what the document will look like."
+    }
+  },
+  "calcCarry": {
+    "confirmTitle": "Create an object from this calculation?",
+    "confirmText": "The calculation from the website calculator becomes an object with an estimate of your catalog positions, and the materials a shopping list.",
+    "create": "Create object",
+    "skip": "No, thanks",
+    "created": "Object created from the calculation",
+    "createdMissing": "Object created. What your catalog lacks is in the object description.",
+    "failed": "Could not create an object from the calculation"
   }
 }

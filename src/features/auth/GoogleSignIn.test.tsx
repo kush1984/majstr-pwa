@@ -101,3 +101,22 @@ describe('GoogleSignIn', () => {
     expect(container.innerHTML).toBe('');
   });
 });
+
+describe("GoogleSignIn in an app's built-in browser (Instagram, Facebook, TikTok)", () => {
+  it('offers no dead button but says where Google works — the email form stays the way in', () => {
+    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Instagram 350.0');
+    renderIt();
+    expect(screen.queryByTestId('google-sign-in')).toBeNull();
+    expect(screen.getByTestId('google-in-app-hint').textContent).toMatch(/Відкрийте її в Chrome або Safari/);
+    ua.mockRestore();
+  });
+
+  it('says nothing when Google is not configured at all', () => {
+    cfg.googleClientId = '';
+    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 Instagram 350.0');
+    renderIt();
+    expect(screen.queryByTestId('google-in-app-hint')).toBeNull();
+    ua.mockRestore();
+  });
+});

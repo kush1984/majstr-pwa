@@ -5,6 +5,7 @@ import { routes } from '@/lib/config.ts';
 import { config } from '@/lib/config.ts';
 import { TEMP_FREE_GETS_MEASUREMENTS_AND_ECONOMY } from '@/features/plan/tempFreeUnlocks.ts';
 import type { PublicAppReview } from '@/api/types.ts';
+import { LandingStickyCta } from './LandingStickyCta.tsx';
 
 /**
  * Public marketing landing — what a logged-OUT visitor sees at "/". Pure presentation that paints
@@ -29,6 +30,7 @@ export function LandingPage() {
       <Faq />
       <FinalCTA />
       <LandingFooter />
+      <LandingStickyCta />
     </div>
   );
 }
@@ -185,7 +187,7 @@ function Hero() {
               </li>
             ))}
           </ul>
-          <div className="mt-8">
+          <div className="mt-8" data-cta>
             <Link to={routes.register} data-track="hero:register" className={CTA_CLASS + ' w-full sm:w-auto'}>
               {t('landing.ctaTry')} <span aria-hidden>→</span>
             </Link>
@@ -678,7 +680,7 @@ function FinalCTA() {
   const { t } = useTranslation();
   return (
     <section className="px-4 pb-12 sm:px-6">
-      <div className="mx-auto flex max-w-[1160px] flex-col items-start gap-6 rounded-3xl bg-landing-amber px-6 py-8 text-white sm:px-10 md:flex-row md:items-center md:justify-between">
+      <div data-cta className="mx-auto flex max-w-[1160px] flex-col items-start gap-6 rounded-3xl bg-landing-amber px-6 py-8 text-white sm:px-10 md:flex-row md:items-center md:justify-between">
         <div>
           <h2 className="text-2xl font-extrabold tracking-[-0.02em] sm:text-3xl">{t('landing.finalTitle')}</h2>
           <p className="mt-1 text-white/90">{t('landing.finalText')}</p>

@@ -14,6 +14,7 @@ import { profileApi } from '@/api/profile.ts';
 import { aUser } from '@/test/factories.ts';
 import { toast } from '@/hooks/useToast.ts';
 import { tokens } from '@/lib/tokens.ts';
+import { saveCarry } from '@/lib/calcCarry.ts';
 import type { UserResponse } from '@/api/types.ts';
 
 vi.mock('@/api/profile.ts', () => ({
@@ -76,6 +77,16 @@ describe('TradesOnboardingPage — «Подивитися приклад» (V197
 });
 
 describe('TradesOnboardingPage — «Чим займаєтесь?» (V190)', () => {
+  it('came from a calculator page: its trade is ticked already, and he can still change it', async () => {
+    saveCarry('DRYWALL', { area: 8, work: 'WALL' });
+    renderScreen();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Далі' }));
+
+    expect(await screen.findByText('home')).toBeTruthy();
+    expect(profileApi.updateTrades).toHaveBeenCalledWith({ trades: ['DRYWALL'] });
+  });
+
   it('saves the picked trades in one request and goes home', async () => {
     renderScreen();
 

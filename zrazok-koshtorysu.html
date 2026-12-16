@@ -79,6 +79,11 @@
     <h1>Зразок кошторису на ремонт ванної кімнати</h1>
     <p class="seo-lede">Кошторис — це перелік робіт з одиницями, кількістю й ціною, який майстер погоджує з клієнтом до початку ремонту. Нижче — приклад для перелицювання ванної, стіни 17 м² і підлога 3,4 м²: <!--SEO_SAMPLE_COUNT--> позицій робіт на <!--SEO_SAMPLE_TOTAL--> грн.</p>
 
+    <div class="seo-cta-top" data-cta>
+      <a href="/zrazok/zrazok-koshtorysu.pdf" download class="seo-pdf-button" data-track="pdf">⬇ Завантажити зразок (PDF)</a>
+      <a href="/register" class="seo-cta-button" data-track="cta:top">Скласти свій онлайн →</a>
+    </div>
+
     <section class="seo-doc" aria-label="Зразок кошторису">
       <div class="seo-doc-head">
         <p class="seo-doc-title">Кошторис на ремонтні роботи</p>
@@ -92,7 +97,7 @@
       <!--SEO_SAMPLE_ESTIMATE-->
       <p class="seo-doc-terms"><b>Умови.</b> Передоплата 30 % на старті, решта — після підписання акта приймання робіт. Гарантія на роботи — 12 місяців.</p>
     </section>
-    <div class="seo-after-table">
+    <div class="seo-after-table" data-cta>
       <a href="/register" class="seo-cta-button" data-track="sample:after-table">Скласти такий самий кошторис зі своїми цінами →</a>
       <p class="seo-small">Безкоштовно: 2 обʼєкти, без картки.</p>
     </div>
@@ -133,7 +138,7 @@
       </div>
     </section>
 
-    <section class="seo-cta">
+    <section class="seo-cta" data-cta>
       <h2>Складіть свій кошторис — безкоштовно</h2>
       <p>Шаблони робіт, ваші ціни, підпис клієнта онлайн і PDF. Перші два обʼєкти — безкоштовно, без картки.</p>
       <a href="/register" class="seo-cta-button" data-track="sample:final">Спробувати безкоштовно →</a>
@@ -142,9 +147,9 @@
     <p class="seo-note">Зразок орієнтовний: ціни — середні з бібліотеки Majstr, а не пропозиція конкретного майстра. Точна вартість залежить від стану стін, плитки й регіону.</p>
   </main>
 
-  <!-- Phone only: shows once the table is reached, hides near the final CTA (samplePage.ts). -->
+  <!-- Phone only: after the first scroll, out of the way of every [data-cta] on screen (stickyCta.ts). -->
   <div class="seo-sticky-cta" data-sticky-cta hidden>
-    <a href="/register" class="seo-cta-button" data-track="sample:sticky">Скласти свій кошторис →</a>
+    <a href="/register" class="seo-cta-button" data-track="sticky">Скласти свій кошторис →</a>
   </div>
 
   <footer class="seo-footer">

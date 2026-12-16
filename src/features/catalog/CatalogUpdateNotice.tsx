@@ -8,6 +8,27 @@ import type { CatalogUpdateNoticeResponse } from '@/api/types.ts';
 
 const KEY = ['catalog', 'update-notice'] as const;
 
+function useNoticeQueue() {
+  return useQuery({
+    queryKey: KEY,
+    queryFn: () => catalogApi.updateNotices(),
+    staleTime: 5 * 60_000,
+    // Offline this simply does not render — a stale notice is not worth a queued request, and it
+    // will be waiting the next time the master is online.
+    retry: false,
+  });
+}
+
+/**
+ * True while this notice is (or may be about to be) on screen — the home screen's own sheets («Що нового»,
+ * «Створити обʼєкт з цього розрахунку?») wait for it instead of stacking on top. Same query, no extra request;
+ * a failed load never blocks them.
+ */
+export function useCatalogNoticeOpen(): boolean {
+  const { isPending, data } = useNoticeQueue();
+  return isPending || (data?.length ?? 0) > 0;
+}
+
 /**
  * "Ваш каталог оновлено" / "Ринкова ціна змінилась" — shown once per pending notice, on app
  * entry. The backend returns a QUEUE, not a single slot (a master can have a migration's count
@@ -32,14 +53,7 @@ const KEY = ['catalog', 'update-notice'] as const;
 export function CatalogUpdateNotice() {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const { data } = useQuery({
-    queryKey: KEY,
-    queryFn: () => catalogApi.updateNotices(),
-    staleTime: 5 * 60_000,
-    // Offline this simply does not render — a stale notice is not worth a queued request, and it
-    // will be waiting the next time the master is online.
-    retry: false,
-  });
+  const { data } = useNoticeQueue();
 
   const dropFromQueue = (id: string) =>
     qc.setQueryData<CatalogUpdateNoticeResponse[]>(KEY, (prev) => (prev ?? []).filter((n) => n.id !== id));

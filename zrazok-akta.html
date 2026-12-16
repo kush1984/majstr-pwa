@@ -79,6 +79,11 @@
     <h1>Зразок акта виконаних робіт з матеріалами</h1>
     <p class="seo-lede">Акт приймання-передачі виконаних робіт — документ, яким замовник підтверджує, що прийняв роботу, а майстер — що виконав її в обсязі й за цінами кошторису. Нижче — підсумковий акт за <a href="/zrazok-koshtorysu">зразком кошторису</a> на ремонт ванної: <!--SEO_ACT_COUNT--> позицій, одна з них — додаткова робота, аванс зараховано, до сплати <!--SEO_ACT_PAYABLE--> грн.</p>
 
+    <div class="seo-cta-top" data-cta>
+      <a href="/zrazok/zrazok-akta.pdf" download class="seo-pdf-button" data-track="pdf">⬇ Завантажити зразок (PDF)</a>
+      <a href="/register" class="seo-cta-button" data-track="cta:top">Скласти свій онлайн →</a>
+    </div>
+
     <section class="seo-doc" aria-label="Зразок акта виконаних робіт">
       <div class="seo-doc-head">
         <p class="seo-doc-title">Акт № 1 приймання-передачі виконаних робіт</p>
@@ -102,6 +107,10 @@
         <p>Замовник:<span>Іваненко О. М.</span></p>
       </div>
     </section>
+    <div class="seo-after-table" data-cta>
+      <a href="/register" class="seo-cta-button" data-track="act:after-table">Скласти такий самий акт зі своїми цінами →</a>
+      <p class="seo-small">Безкоштовно: 2 обʼєкти, без картки.</p>
+    </div>
 
     <section>
       <h2>Що має бути в акті виконаних робіт</h2>
@@ -149,7 +158,7 @@
       </div>
     </section>
 
-    <section class="seo-cta">
+    <section class="seo-cta" data-cta>
       <h2>Акти — прямо з кошторису</h2>
       <p>Позначте виконане, додайте додаткові роботи — сума прописом і PDF готові, а клієнт підтверджує приймання з телефона. Перші два обʼєкти — безкоштовно, без картки.</p>
       <a href="/register" class="seo-cta-button" data-track="act:final">Спробувати безкоштовно →</a>
@@ -171,6 +180,10 @@
     <a href="https://t.me/majstr_pro" rel="noopener" target="_blank">Telegram</a>
   </footer>
 
+  <!-- Phone only: after the first scroll, out of the way of every [data-cta] on screen (stickyCta.ts). -->
+  <div class="seo-sticky-cta" data-sticky-cta hidden>
+    <a href="/register" class="seo-cta-button" data-track="sticky">Скласти свій акт →</a>
+  </div>
   <script type="module" src="/src/seo/samplePage.ts"></script>
 </body>
 </html>

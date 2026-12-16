@@ -103,7 +103,7 @@
       <!--SEO_TABLE:PLASTER-->
     </section>
 
-    <section class="seo-cta">
+    <section class="seo-cta" data-cta>
       <h2>Порахуй увесь об'єкт — з кошторисом і списком покупок</h2>
       <p>У Majstr калькулятор матеріалів рахує з робіт кошторису: штукатурка, шпаклівка, фарба, плитка — усе разом, і відразу в список покупок.</p>
       <a href="/register" class="seo-cta-button" data-track="calc:final">Спробувати безкоштовно →</a>
@@ -126,6 +126,10 @@
     <a href="https://t.me/majstr_pro" rel="noopener" target="_blank">Telegram</a>
   </footer>
 
+  <!-- Phone only: after the first scroll, out of the way of every [data-cta] on screen (stickyCta.ts). -->
+  <div class="seo-sticky-cta" data-sticky-cta hidden>
+    <a href="/register" class="seo-cta-button" data-track="sticky" data-carry>Зробити кошторис для клієнта →</a>
+  </div>
   <script type="module" src="/src/seo/calcPage.ts"></script>
 </body>
 </html>

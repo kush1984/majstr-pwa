@@ -147,7 +147,7 @@
       <!--SEO_AREA_TABLE-->
     </section>
 
-    <section class="seo-cta">
+    <section class="seo-cta" data-cta>
       <h2>Порахуй увесь об'єкт — з кошторисом для клієнта</h2>
       <p>У Majstr площу рахуєш прямо в рядку кошторису — за розмірами, мінус вікна й двері, — і ціна роботи рахується одразу.</p>
       <a href="/register" class="seo-cta-button" data-track="calc:final">Спробувати безкоштовно →</a>
@@ -169,6 +169,10 @@
     <a href="https://t.me/majstr_pro" rel="noopener" target="_blank">Telegram</a>
   </footer>
 
+  <!-- Phone only: after the first scroll, out of the way of every [data-cta] on screen (stickyCta.ts). -->
+  <div class="seo-sticky-cta" data-sticky-cta hidden>
+    <a href="/register" class="seo-cta-button" data-track="sticky">Скласти кошторис за цими площами →</a>
+  </div>
   <script type="module" src="/src/seo/wallAreaPage.ts"></script>
 </body>
 </html>

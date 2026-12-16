@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { carryTrade, readCarry } from '@/lib/calcCarry.ts';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/Button.tsx';
@@ -54,7 +55,12 @@ export function TradesOnboardingPage() {
   const updateRegion = useUpdateRegion();
   const sample = useSampleProject();
 
-  const [picked, setPicked] = useState<Trade[]>(() => me?.trades ?? []);
+  // Came from a calculator page: its trade is ticked already — he can untick it (iteration-public-pages).
+  const [picked, setPicked] = useState<Trade[]>(() => {
+    if (me?.trades.length) return me.trades;
+    const fromCalc = carryTrade(readCarry());
+    return fromCalc ? [fromCalc] : [];
+  });
   const [customNames, setCustomNames] = useState<string[]>([]);
   const [customDraft, setCustomDraft] = useState('');
   const [addingCustom, setAddingCustom] = useState(false);

@@ -3,6 +3,7 @@ import { parseDecimal } from '@/lib/parseDecimal.ts';
 import { captureFirstTouch, captureRefFromUrl, captureUtmFromUrl } from '@/lib/referral.ts';
 import { trackPage } from '@/lib/visit.ts';
 import { installMasterTopLine } from './masterLine.ts';
+import { installStickyCta } from './stickyCta.ts';
 import { buildPlaneOutline, type Built } from '@/lib/shapes.ts';
 import { DIAGRAM_H, DIAGRAM_W, layoutDiagram } from '@/lib/shapeDiagramLayout.ts';
 import { PLAN_SHAPES, buildPlan, wallArea, type Opening, type PlanShape, type Room, type WallArea } from './wallArea.ts';
@@ -241,3 +242,4 @@ form?.querySelectorAll<HTMLButtonElement>('[data-add]').forEach((button) =>
   button.addEventListener('click', () => addRow(button.dataset.add ?? '')),
 );
 installMasterTopLine(result);
+installStickyCta();

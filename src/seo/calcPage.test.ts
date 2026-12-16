@@ -234,10 +234,9 @@ describe('«Ви майстер?» between the form and the answer', () => {
     expect(link?.closest('p')?.nextElementSibling?.id).toBe('result');
   });
 
-  it('the block after the answer keeps its words and is named calc:after-result', () => {
-    for (const file of ['src/seo/calcPage.ts', 'src/seo/wallAreaPage.ts']) {
-      expect(readFileSync(path.join(root, file), 'utf8'), file).toContain("cta.dataset.track = 'calc:after-result';");
-    }
+  it('the block after the answer is named for the statistics: the carry on a material page, the CTA on the wall page', () => {
+    expect(readFileSync(path.join(root, 'src/seo/calcPage.ts'), 'utf8')).toContain("cta.dataset.track = 'calc:carry';");
+    expect(readFileSync(path.join(root, 'src/seo/wallAreaPage.ts'), 'utf8')).toContain("cta.dataset.track = 'calc:after-result';");
   });
 });
 

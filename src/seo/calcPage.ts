@@ -4,6 +4,10 @@ import { parseDecimal } from '@/lib/parseDecimal.ts';
 import { captureFirstTouch, captureRefFromUrl, captureUtmFromUrl } from '@/lib/referral.ts';
 import { trackPage } from '@/lib/visit.ts';
 import { installMasterTopLine } from './masterLine.ts';
+import { saveCarry } from '@/lib/calcCarry.ts';
+import { sendVisit } from '@/lib/visit.ts';
+import { sharedCalc, shareUrl } from './calcShare.ts';
+import { installStickyCta } from './stickyCta.ts';
 import { LAYOUT_ALLOWANCE, layoutSummary, type LayoutSummary } from './layoutBridge.ts';
 
 /**
@@ -68,6 +72,8 @@ let ownNorm: number | null = null;
 let ownNormError: string | null = null;
 let focusOwnNorm = false;
 let lastResponse: CalcResponse | null = null;
+/** What the last answered «Порахувати» sent — carried into sign-up and into a shared link. */
+let lastInputs: Record<string, unknown> | null = null;
 /** The layout the last «Порахувати» counted the tile by; null = by area. */
 let lastLayout: LayoutSummary | null = null;
 
@@ -140,16 +146,51 @@ function allowance(): number {
 function masterCta(): HTMLElement {
   const box = document.createElement('div');
   box.className = 'seo-master-cta';
-  const lead = text('p', ' Додайте цей розрахунок у кошторис — клієнт отримає посилання й підпише з телефона.');
+  box.dataset.cta = '';
+  const lead = text('p', ' Після реєстрації цей розрахунок стане обʼєктом з кошторисом — клієнт отримає посилання й підпише з телефона.');
   lead.prepend(text('b', 'Ви майстер?'));
   const cta = document.createElement('a');
   cta.href = '/register';
-  cta.dataset.track = 'calc:after-result';
+  cta.dataset.track = 'calc:carry';
+  cta.dataset.carry = '';
   cta.className = 'seo-cta-button';
   cta.textContent = 'Зробити кошторис для клієнта →';
-  box.append(lead, cta, text('p', "Безкоштовно: 2 об'єкти, без картки.", 'seo-small'));
+  const share = document.createElement('button');
+  share.type = 'button';
+  share.className = 'seo-share-button';
+  share.dataset.track = 'calc:share';
+  share.textContent = 'Надіслати розрахунок';
+  share.addEventListener('click', () => void shareResult(share));
+  box.append(lead, cta, text('p', "Безкоштовно: 2 об'єкти, без картки.", 'seo-small'), share);
   return box;
 }
+
+/**
+ * «Надіслати розрахунок»: the phone's own share sheet (Viber, Telegram…), else the link copied. The link
+ * reopens this page on the same result (calcShare.ts) — no personal data in it.
+ */
+async function shareResult(button: HTMLButtonElement): Promise<void> {
+  if (!lastInputs) return;
+  const url = shareUrl(window.location.origin, window.location.pathname, lastInputs);
+  try {
+    if (typeof navigator.share === 'function') {
+      await navigator.share({ title: document.title, text: 'Розрахунок матеріалів', url });
+      return;
+    }
+    await navigator.clipboard.writeText(url);
+    button.textContent = 'Посилання скопійовано ✓';
+  } catch {
+    // Cancelled share sheet, or no clipboard access: nothing to say.
+  }
+}
+
+/** A tap on «Зробити кошторис для клієнта» (here or on the bar): the calculation goes with him into sign-up. */
+document.addEventListener('click', (event) => {
+  const link = (event.target as Element | null)?.closest?.('[data-carry]');
+  if (!link || !lastInputs || !calculator) return;
+  saveCarry(calculator, lastInputs);
+  if (link.closest('[data-sticky-cta]')) sendVisit('CLICK', window.location.pathname, { target: 'calc:carry' });
+});
 
 function showError(message: string): void {
   if (!errorBox) return;
@@ -452,6 +493,7 @@ async function submit(event: SubmitEvent): Promise<void> {
       return;
     }
     ownNormError = null;
+    lastInputs = body;
     lastResponse = (await res.json()) as CalcResponse;
     render(lastResponse);
   } catch {
@@ -474,19 +516,42 @@ captureFirstTouch(document.referrer, window.location.pathname, window.location.h
 trackPage(window.location.pathname);
 
 /**
- * `?area=34.1&perimeter=14` — handed on by the wall-area page's result. Fills only an empty field
- * the page has, in the comma the visitor would type; anything not a positive number is ignored.
+ * The query string fills the form: `?area=34.1&perimeter=14` handed on by the wall-area page's result
+ * (fills only an empty field), or a whole shared calculation (calcShare.ts) — with `go=1` it is counted at
+ * once, so the link opens on the result. Every value was checked by `sharedCalc`; a field the page does
+ * not have is skipped.
  */
 function prefillFromUrl(search: string): void {
-  const params = new URLSearchParams(search);
-  for (const name of ['area', 'perimeter']) {
-    const input = form?.elements.namedItem(name);
-    const value = Number(params.get(name));
-    if (!(input instanceof HTMLInputElement) || input.value !== '' || !(value > 0)) continue;
-    input.value = String(value).replace('.', ',');
+  if (!form) return;
+  const shared = sharedCalc(search);
+  for (const [name, value] of Object.entries(shared.numbers)) {
+    if (name === 'ownNorm') {
+      ownNorm = value;
+      ownNormDraft = String(value).replace('.', ',');
+      continue;
+    }
+    const field = form.elements.namedItem(name);
+    if (field instanceof HTMLInputElement && field.type !== 'radio') {
+      if (field.value === '' || shared.go) field.value = String(value).replace('.', ',');
+    } else {
+      form.querySelector<HTMLInputElement>(`input[name="${name}"][value="${value}"]`)?.click();
+    }
+  }
+  for (const [name, value] of Object.entries(shared.words)) {
+    const field = form.elements.namedItem(name);
+    if (field instanceof HTMLSelectElement) field.value = value;
+    else form.querySelector<HTMLInputElement>(`input[name="${name}"][value="${value}"]`)?.click();
+  }
+  for (const name of Object.keys(shared.flags)) {
+    const box = form.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+    if (box && !box.checked) box.click();
+  }
+  if (shared.go && shared.numbers.area) {
+    syncDrywallFields();
+    syncShownFields();
+    form.requestSubmit();
   }
 }
-prefillFromUrl(window.location.search);
 
 /** «По розкладці на стінах» — from a link on the page (`#layout-section`), as if the visitor ticked it. */
 function chooseLayout(): void {
@@ -512,4 +577,6 @@ form?.addEventListener('change', (e) => {
 });
 syncDrywallFields();
 syncShownFields();
+prefillFromUrl(window.location.search);
 installMasterTopLine(result);
+installStickyCta();

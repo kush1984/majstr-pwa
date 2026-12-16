@@ -90,7 +90,14 @@ export function GoogleSignIn() {
     return () => { cancelled = true; };
   }, [available, qc, navigate, t]);
 
-  if (!available) return null;
+  // In an app's built-in browser Google refuses the sign-in: say where it works instead of a dead button.
+  if (!available) {
+    return config.googleClientId !== '' && isInAppBrowser() ? (
+      <p className="mb-4 rounded-xl bg-surface p-3 text-sm text-secondary" data-testid="google-in-app-hint">
+        {t('auth.googleInAppHint')}
+      </p>
+    ) : null;
+  }
   return (
     <div className="mb-4 space-y-3">
       <div ref={slot} className="flex min-h-[44px] w-full justify-center" data-testid="google-sign-in" />

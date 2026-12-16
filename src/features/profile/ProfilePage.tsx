@@ -16,6 +16,11 @@ import {
 } from '@/lib/offlinePrefetch.ts';
 import { upgradeApi } from '@/api/upgrade.ts';
 import { UpgradeIntentModal, type PurchaseTab } from '@/features/upgrade/UpgradeIntentModal.tsx';
+import { WhatsNewModal } from '@/features/whatsNew/WhatsNewSheet.tsx';
+import { releasesWithItems } from '@/features/whatsNew/whatsNew.ts';
+
+/** How many releases «Що нового» in the profile lists — recent enough to still matter. */
+const HISTORY_RELEASES = 10;
 import { EmailVerifyModal } from '@/features/email/EmailVerifyModal.tsx';
 import { Modal } from '@/components/Modal.tsx';
 import { Button } from '@/components/Button.tsx';
@@ -58,6 +63,7 @@ export function ProfilePage() {
   const online = useOnline();
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
@@ -415,7 +421,12 @@ export function ProfilePage() {
           sub={config.supportPhone}
           href={`tel:${config.supportPhone.replace(/[^+\d]/g, '')}`}
         />
-        <div className="flex w-full items-center gap-3 p-3.5">
+        {/* «Що нового» history (masters asked, 2026-12-15) — the version row is where they look. */}
+        <button
+          type="button"
+          onClick={() => setHistoryOpen(true)}
+          className="flex w-full items-center gap-3 p-3.5 text-left"
+        >
           <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-[10px] bg-surface-sunken text-base text-secondary">
             ℹ️
           </span>
@@ -423,9 +434,17 @@ export function ProfilePage() {
             <span className="block text-sm font-medium text-primary">
               {t('profile.appVersion')}
             </span>
+            <span className="block text-xs text-brand">{t('whatsNew.historyLink')}</span>
           </span>
           <span className="text-xs text-muted">{__APP_VERSION__}</span>
-        </div>
+        </button>
+        <WhatsNewModal
+          open={historyOpen}
+          title={['whatsNew.historyTitle']}
+          sections={releasesWithItems().slice(0, HISTORY_RELEASES)
+            .map((r) => ({ version: r.version, items: r.items ?? [], minor: r.minor === true }))}
+          onClose={() => setHistoryOpen(false)}
+        />
       </div>
 
       {limit !== null && used >= limit && (

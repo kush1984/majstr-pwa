@@ -4,3 +4,7 @@
 # had rewritten it. Pinned to LF here, normalised in the test too, because a working copy that
 # predates this line is still out there. `majstr-backend/.gitattributes` carries the same rule.
 src/api/contract/*.json text eol=lf
+
+# The sample PDFs carry the hash of this file (samplePdf.test.ts) — LF everywhere, as the backend reads it.
+src/seo/sample-docs.json text eol=lf
+public/zrazok/*.pdf binary

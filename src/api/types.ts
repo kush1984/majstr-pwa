@@ -109,6 +109,14 @@ export interface ReferralStatsResponse {
   monthsEarned: number;
 }
 
+/** POST /api/projects/from-calculator — the object a public calculator's result became. `estimateId` is
+ *  null on a replay; `missing` names positions his catalog lacks («name — qty unit»), kept in the description. */
+export interface CalculatorObjectResponse {
+  projectId: string;
+  estimateId: string | null;
+  missing: string[];
+}
+
 /** GET /api/plan/limits — the current user's plan caps (null = unlimited),
  *  used to disable "create" actions before the user starts. */
 export interface PlanLimits {

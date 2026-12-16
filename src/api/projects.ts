@@ -1,5 +1,6 @@
 import { api } from './client.ts';
 import type {
+  CalculatorObjectResponse,
   ObjectStage,
   ProjectRequest,
   ProjectResponse,
@@ -34,6 +35,18 @@ export const projectsApi = {
   create(req: ProjectRequest, id?: string): Promise<ProjectResponse> {
     return api
       .post<ProjectResponse>('/api/projects', req, id ? { headers: { 'X-Entity-Uuid': id } } : undefined)
+      .then((r) => r.data);
+  },
+
+  /**
+   * A public calculator's result as his first object (iteration-public-pages): an estimate of his own catalog
+   * positions at the page's quantities and the materials in the shopping list. The carry's id rides
+   * X-Entity-Uuid, so a retried create lands on the same object. Takes a FREE slot like any object.
+   */
+  fromCalculator(calculator: string, inputs: Record<string, unknown>, id: string): Promise<CalculatorObjectResponse> {
+    return api
+      .post<CalculatorObjectResponse>('/api/projects/from-calculator', { calculator, inputs },
+        { headers: { 'X-Entity-Uuid': id } })
       .then((r) => r.data);
   },
 

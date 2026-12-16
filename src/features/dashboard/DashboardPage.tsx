@@ -22,6 +22,8 @@ import { HelpOfferCard } from './HelpOfferCard.tsx';
 import { AppReviewPromptCard } from '@/features/appReview/AppReviewPromptCard.tsx';
 import { RegionAskCard } from '@/features/region/RegionAskCard.tsx';
 import { VerifiedTrialCard } from './VerifiedTrialCard.tsx';
+import { WhatsNewSheet } from '@/features/whatsNew/WhatsNewSheet.tsx';
+import { CalcCarryHandler } from './CalcCarryHandler.tsx';
 import { TransferCard } from './TransferCard.tsx';
 import { useSampleProject } from '@/features/projects/useSampleProject.ts';
 import { InboxHomeStrip } from '@/features/inbox/InboxHomeStrip.tsx';
@@ -116,6 +118,8 @@ export function DashboardPage() {
       </div>
 
       <VerifiedTrialCard />
+      <WhatsNewSheet />
+      <CalcCarryHandler />
       {projects.isSuccess && (
         <TransferCard realObjects={projects.data.filter((p) => p.sample !== true).length} />
       )}

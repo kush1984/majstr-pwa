@@ -22,6 +22,15 @@ This PWA is one half of a two-repo project; the shared docs drift fast, so **upd
 
 The backend lives in `C:\Work\majstr-backend\`; mirror any backend DTO change into `src/api/types.ts` in lockstep.
 
+**Every version bump adds its «Що нового» entry** (`src/features/whatsNew/releases.ts`, newest first): up to
+three points a master will notice, in his words, no technical terms (`whatsNew.items.<id>` in uk.json AND
+en.json, optional `to` for «Подивитися») — or `technical: true` when it is small things only. Small things —
+a reworded text, a renamed button, fixes, «faster» — are NEVER points; beside real points they are one grey
+line (`minor: true` → «та дрібні покращення й виправлення»), and a release of only small things is
+`technical: true` — no sheet at all. `releases.test.ts`
+fails the gate when package.json's version has no entry. After a release, hand the owner the same points as
+text for the Telegram channel.
+
 ## Mobile-first — priority #1 (verify on every change)
 
 **~95% of masters use this PWA on a phone.** Mobile is the primary target, not an

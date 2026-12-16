@@ -1,0 +1,29 @@
+/**
+ * «Що нового» — what changed in each version, in the master's words (masters asked for it, 2026-12-15:
+ * «кожен раз бачимо "оновити", а що оновилось — не знаємо»).
+ *
+ * THE RULE (CLAUDE.md): every version bump adds its release here, newest first — either up to three
+ * items a master will notice (`whatsNew.items.<id>` in uk.json AND en.json), or `technical: true` when it
+ * is small things only. Small things (a reworded text, a renamed button, fixes) are never items; beside
+ * real items, `minor: true` adds one grey line «та дрібні покращення й виправлення».
+ * `releases.test.ts` fails the gate when package.json's version has no entry.
+ * `to` is where «Подивитися» leads; leave it out when there is nowhere to go.
+ */
+export interface WhatsNewItem {
+  id: string;
+  to?: string;
+}
+
+export interface Release {
+  version: string;
+  items?: WhatsNewItem[];
+  technical?: true;
+  /** Beside the items, small things too — one grey line says so instead of listing them. */
+  minor?: true;
+}
+
+export const RELEASES: Release[] = [
+  { version: '1.111.0', items: [{ id: 'whatsNew', to: '/profile' }, { id: 'samplePdf' }], minor: true },
+  { version: '1.110.0', technical: true },
+  { version: '1.109.0', items: [{ id: 'objectProgress', to: '/projects' }] },
+];
