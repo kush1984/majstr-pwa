@@ -108,6 +108,13 @@
         "count_other": "{{count}} reviews",
         "more": "More reviews"
       },
+      "liga": {
+        "label": "OUR PARTNER",
+        "title": "Majstr is a partner of the League of Masters of Ukraine",
+        "text": "The League brings together masters all over Ukraine: training, events, discounts from manufacturers. Majstr helps League members make estimates and acts quickly.",
+        "cta": "About the League",
+        "logoAlt": "League of Masters of Ukraine"
+      },
       "more": {
         "title": "What else Majstr does",
         "item1Title": "Materials",
@@ -259,8 +266,14 @@
     "footerCalcWallArea": "Wall area calculator",
     "footerSampleEstimate": "Sample estimate",
     "footerSampleAct": "Sample work act",
+    "footerLiga": "League of Masters of Ukraine",
+    "footerCalcs": "Calculators",
+    "footerSamples": "Sample documents",
+    "footerPartners": "Partners",
     "footerYoutube": "Majstr on YouTube",
     "footerTelegram": "Majstr on Telegram",
+    "footerInstagram": "Majstr on Instagram",
+    "footerFacebook": "Majstr on Facebook",
     "heroSample": "See a sample estimate"
   },
   "units": {
@@ -3164,7 +3177,7 @@
   },
   "markup": {
     "toolNames": {"dim": "Size", "opening": "Opening", "point": "Point", "route": "Route", "label": "Label", "plane": "Wall reference"},
-    "cross": {"placePoint": "Place: {{type}}", "done": "Done", "routeStart": "Route start", "routeNext": "Turn / end", "label": "Label here"},
+    "cross": {"placePoint": "Place: {{type}}", "done": "Done", "routeStart": "Route start", "routeNext": "Turn", "label": "Label here"},
     "cancelStart": "Cancel start",
     "title": "Markup",
     "beta": "Beta",
@@ -3185,7 +3198,7 @@
     "hint": {
       "crossLabel": "Drag the crosshair (or the photo) to where the label goes",
       "crossPlane": "Corner {{n}} of 4: put the crosshair on a corner of the wall (or a door, a tile) and tap «＋». Any order",
-      "crossRoute": "Drag the crosshair (or the photo) to each turn of the route and tap «＋»",
+      "crossRoute": "Drag the crosshair (or the photo) to each turn of the route and tap «＋ Turn»; at its end — «✓ Finish»",
       "crossPoint": "Drag the crosshair (or the photo) to the spot and tap «＋»",
       "selected": "Drag the big circle at an end to move it",
       "view": "Pick a tool below. Tap a size or a point to change it",
@@ -3204,6 +3217,7 @@
       "next": "Next",
       "done": "Done",
       "erase": "Erase",
+      "mm": "mm",
       "cm": "cm",
       "m": "m",
       "dimTitle": "Size"
@@ -3293,6 +3307,8 @@
     "route": {
       "title": "Route length",
       "finish": "Finish",
+      "mouseKeys": "Click — corner · double-click or Enter — finish · Esc — back",
+      "undoCorner": "Remove the last corner",
       "straight": "Straight",
       "estimate": "From the photo: ≈ {{value}} (by the dimension you typed). You can type a more exact one.",
       "noScale": "Put at least one dimension on the photo and we will work the length out. Or type it here.",
@@ -3430,7 +3446,10 @@
       "objectProgress": "An object card «In progress» shows how much work is done and how much is paid — no need to open the economy.",
       "samplePdf": "The estimate and act samples on the website now download as PDF — show a client what the document will look like.",
       "newLanding": "A new majstr.pro home page: how it works, prices and masters' reviews — easy to show colleagues.",
-      "actKepHint": "An act for a company: a hint on signing it with a qualified e-signature in Diia."
+      "actKepHint": "An act for a company: a hint on signing it with a qualified e-signature in Diia.",
+      "markupMm": "Sizes on a photo can now be typed in millimetres too.",
+      "markupRouteFinish": "Routes: «Finish» ends where the crosshair is; «↶» removes the last corner; on a computer — click, double-click and Esc.",
+      "markupRouteScale": "A route's length is also read off the wall reference, even where the route runs past it."
     },
     "inHistory": {
       "whatsNew": "After an update you now see what changed."

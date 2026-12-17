@@ -4,8 +4,9 @@ import { routes } from '@/lib/config.ts';
 import { TEMP_FREE_GETS_MEASUREMENTS_AND_ECONOMY } from '@/features/plan/tempFreeUnlocks.ts';
 import { FREE_LIMITS, PLAN_PRICES, PRO_LIMITS, perMonth, proExtras } from '@/features/plan/planPrices.ts';
 import { LandingStickyCta } from './LandingStickyCta.tsx';
+import { LIGA_URL } from './parts.tsx';
 import {
-  Audience, CTA_CLASS, Check, Faq, HERO_WIDTHS, HeroAccent, HowItWorksVideo, Icon, LandingFooter, LandingNav,
+  Audience, CTA_CLASS, Check, Faq, HERO_WIDTHS, HowItWorksVideo, Icon, LandingFooter, LandingNav,
   Reviews, SectionTitle, type IconName,
 } from './parts.tsx';
 
@@ -28,8 +29,9 @@ export function LandingV2() {
       <Hero />
       <HowItWorks />
       <Reviews />
+      <Liga />
       <More />
-      <Audience />
+      <Audience photos={false} />
       <Pricing />
       <Faq />
       <FinalCTA />
@@ -101,7 +103,6 @@ function Hero() {
             className="pointer-events-none absolute inset-y-0 left-0 hidden w-2/5 bg-gradient-to-r from-white via-white/70 to-transparent lg:block"
             aria-hidden
           />
-          <HeroAccent />
         </div>
       </div>
     </header>
@@ -113,7 +114,7 @@ const STEP_SHOT = { w: 780, h: 1688 };
 
 function StepShot({ name, alt }: { name: string; alt: string }) {
   return (
-    <div className="mx-auto w-[62%] max-w-[230px] rounded-[2rem] bg-landing-ink p-[6px] shadow-[0_24px_48px_-24px_rgba(58,37,25,0.55)] md:w-full">
+    <div className="mx-auto w-[52%] max-w-[190px] rounded-[2rem] bg-landing-ink p-[6px] shadow-[0_24px_48px_-24px_rgba(58,37,25,0.55)] md:w-full">
       <picture>
         <source srcSet={`/landing/${name}.webp`} type="image/webp" />
         <img
@@ -165,11 +166,6 @@ function HowItWorks() {
         <div className="mx-auto mt-12 max-w-[860px]">
           <HowItWorksVideo />
         </div>
-        <div className="mt-10 flex justify-center" data-cta>
-          <Link to={routes.register} data-track="how:register" className={CTA_CLASS + ' w-full sm:w-auto'}>
-            {t('landing.ctaTry')} <span aria-hidden>→</span>
-          </Link>
-        </div>
       </div>
     </section>
   );
@@ -184,11 +180,57 @@ function ProBadge() {
   );
 }
 
+/**
+ * «Majstr — партнер Ліги майстрів України» (owner, 2026-12-17: variant A, chosen by the League's founder — change
+ * the words only with him). One link out to the League's site, nothing of ours behind it: no /liga page, no promo code.
+ * The logo is the League's own file, only scaled (its colours and proportions are theirs).
+ */
+function Liga() {
+  const { t } = useTranslation();
+  return (
+    // A white card with a border (owner, 2026-12-17 — his screenshot, not the slim band): logo, words, the button on
+    // the right on a wide screen. Top space only: «Що ще вміє» below brings its own.
+    <section id="liga" className="scroll-mt-20 px-4 pt-14 sm:px-6 lg:pt-16">
+      <div className="mx-auto flex max-w-[1160px] flex-col gap-5 rounded-3xl border border-landing-line/60 bg-white p-6 shadow-[0_6px_20px_-14px_rgba(58,37,25,0.35)] sm:p-8 md:flex-row md:items-center md:gap-8">
+        <img
+          src="/landing/liga-logo.png"
+          alt={t('landing.v2.liga.logoAlt')}
+          width={897}
+          height={896}
+          loading="lazy"
+          decoding="async"
+          className="h-auto w-20 flex-shrink-0 md:w-24"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-bold uppercase tracking-[0.12em] text-landing-amber-ink">{t('landing.v2.liga.label')}</p>
+          <h2 className="mt-1 text-[22px] font-extrabold leading-tight tracking-[-0.02em] sm:text-[26px]">
+            {t('landing.v2.liga.title')}
+          </h2>
+          <p className="mt-2 max-w-[42em] text-[15px] leading-relaxed text-landing-muted">{t('landing.v2.liga.text')}</p>
+        </div>
+        <a
+          href={LIGA_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-track="liga:site"
+          className={SECONDARY_CLASS + ' w-full flex-shrink-0 gap-2 md:w-auto'}
+        >
+          {t('landing.v2.liga.cta')}
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={2}
+            strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+          </svg>
+        </a>
+      </div>
+    </section>
+  );
+}
+
 function More() {
   const { t } = useTranslation();
   const icons: IconName[] = ['box', 'wallet', 'offline', 'estimate', 'act', 'pdf'];
   return (
-    <section id="more" className="scroll-mt-20 px-4 pb-16 sm:px-6 lg:pb-20">
+    <section id="more" className="scroll-mt-20 px-4 pt-16 sm:px-6 lg:pt-20">
       <div className="mx-auto max-w-[1160px]">
         <SectionTitle>{t('landing.v2.more.title')}</SectionTitle>
         <ul className="divide-y divide-landing-line/60 overflow-hidden rounded-2xl border border-landing-line/60 sm:grid sm:grid-cols-2 sm:gap-4 sm:divide-y-0 sm:overflow-visible sm:rounded-none sm:border-0 lg:grid-cols-3">
@@ -264,13 +306,18 @@ function Pricing() {
             >
               <h3 className="text-lg font-bold">{c.title}</h3>
               <p className="mt-2 text-[28px] font-extrabold leading-none tracking-[-0.02em]">{c.price}</p>
-              {'periods' in c && <p className="mt-2 text-xs leading-snug text-landing-muted">{c.periods}</p>}
+              {'periods' in c && c.periods && (
+                <p className="mt-2 flex flex-wrap gap-x-3 text-[13px] leading-snug text-landing-muted">
+                  {c.periods.split(' · ').map((part) => <span key={part} className="whitespace-nowrap">{part}</span>)}
+                </p>
+              )}
               <p className="mt-3 text-sm leading-relaxed text-landing-muted">{c.text}</p>
               {'also' in c && c.also && <p className="mt-2 text-sm leading-relaxed text-landing-muted">{c.also}</p>}
+              <div aria-hidden className="min-h-5 flex-1" />
               <Link
                 to={routes.register}
                 data-track={`pricing:${c.plan}`}
-                className={(c.main ? CTA_CLASS : SECONDARY_CLASS) + ' mt-5 w-full sm:mt-auto'}
+                className={(c.main ? CTA_CLASS : SECONDARY_CLASS) + ' w-full'}
               >
                 {c.cta}
               </Link>

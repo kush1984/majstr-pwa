@@ -268,7 +268,9 @@ export function HowItWorksVideo() {
   );
 }
 
-export function Audience() {
+/** `photos={false}` on the new landing (owner, 2026-12-17): the stock-looking shots go until real masters' photos
+ *  (with their consent) exist — open-questions. The old landing keeps them. */
+export function Audience({ photos = true }: { photos?: boolean }) {
   const { t } = useTranslation();
   // The nine trades the default catalogue ships (Trade enum minus GENERAL/OTHER) — they are search
   // queries too («кошторис електрика»), so they stay on the page as visible text.
@@ -311,7 +313,7 @@ export function Audience() {
                   240 px strip across a tablet cut the phone out of the shot — and a level 240 px in the
                   three-card row. `widths` are what the script could make (it never upscales; the
                   originals run 694-1536 px), `position` keeps each face and phone in the crop. */}
-              <img
+              {photos && <img
                 src={`/landing/${c.photo.name}-640.webp`}
                 srcSet={c.photo.widths.map((w) => `/landing/${c.photo.name}-${w}.webp ${w}w`).join(', ')}
                 sizes="(min-width: 768px) 360px, calc(100vw - 32px)"
@@ -321,7 +323,7 @@ export function Audience() {
                 decoding="async"
                 alt={c.photoAlt}
                 className={`aspect-[16/10] w-full object-cover ${c.photo.position} md:aspect-auto md:h-[240px]`}
-              />
+              />}
               <div className="p-5">
                 <h3 className="text-lg font-bold">{c.title}</h3>
                 <ul className="mt-3 space-y-2">
@@ -336,10 +338,12 @@ export function Audience() {
             </article>
           ))}
         </div>
-        <p className="mt-8 text-sm text-landing-muted">
-          <span className="font-semibold text-landing-ink">{t('landing.tradesNote')}</span>{' '}
-          {trades.join(' · ')}
-        </p>
+        <p className="mt-8 text-sm font-semibold text-landing-ink">{t('landing.tradesNote')}</p>
+        <ul className="mt-3 flex flex-wrap gap-2">
+          {trades.map((tr) => (
+            <li key={tr} className="rounded-full border border-landing-line px-3 py-1 text-sm text-landing-ink">{tr}</li>
+          ))}
+        </ul>
       </div>
     </section>
   );
@@ -438,6 +442,9 @@ export function withWordsFirst(rows: PublicAppReview[]): PublicAppReview[] {
  * violation, so change one and change the other in the same commit. Accordions are an allowed FAQ
  * pattern — the answers are in the DOM even while collapsed, so crawlers still read them.
  */
+/** Ліга майстрів України — the community block and the footer link (owner, 2026-12-17). */
+export const LIGA_URL = 'https://ligamaistriv.com.ua/';
+
 export const FAQ_COUNT = 9;
 
 export function Faq() {
@@ -448,13 +455,13 @@ export function Faq() {
   }));
   return (
     <section id="faq" className="scroll-mt-20 px-4 pb-16 sm:px-6 lg:pb-20">
-      <div className="mx-auto max-w-[760px]">
+      <div className="mx-auto max-w-[1160px]">
         <SectionTitle>{t('landing.faqTitle')}</SectionTitle>
-        <div className="space-y-3">
+        <div className="max-w-[760px] divide-y divide-landing-line/60 overflow-hidden rounded-2xl border border-landing-line/60 bg-white">
           {items.map((item, i) => (
             <details
               key={item.q}
-              className="group rounded-2xl border border-landing-line/60 bg-white px-5 py-1 transition open:border-landing-amber/60"
+              className="group px-5 py-1 transition open:bg-landing-paper/40"
             >
               <summary
                 data-track={`faq:${i + 1}`}
@@ -477,83 +484,125 @@ export function Faq() {
   );
 }
 
+/**
+ * The footer in groups (owner, 2026-12-17: one heap of links «як робив першокласник»): Majstr and how to reach
+ * us · the calculators · the sample documents · partners; the legal line apart, at the very bottom. Calculator
+ * and sample pages are separate documents, not app routes — plain <a>, a <Link> would land in the SPA's
+ * catch-all (seoPages.test.ts reads the hrefs here).
+ */
 export function LandingFooter() {
   const { t } = useTranslation();
+  const link = 'inline-flex min-h-[36px] items-center text-landing-ink hover:text-landing-amber-deep';
+  const heading = 'mb-1 text-sm font-bold text-landing-ink';
   return (
-    <footer className="border-t border-landing-line/60 px-4 py-8 sm:px-6">
-      <div className="mx-auto flex max-w-[1160px] flex-col gap-3 text-sm text-landing-muted md:flex-row md:items-center md:justify-between">
-        <span>
-          {t('landing.footerCopyright')}
+    <footer className="border-t border-landing-line/60 bg-landing-paper/40 px-4 pt-10 sm:px-6">
+      <div className="mx-auto grid max-w-[1160px] gap-8 text-sm sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+        <div className="sm:col-span-2 lg:col-span-1">
+          <Wordmark />
           {/* How people search for it in Cyrillic («майстер про») — said once, here, not in the copy above. */}
-          <span className="mt-1 block text-xs">{t('landing.footerAlsoKnown')}</span>
-        </span>
-        <div>
-          {t('landing.footerSupport')}{' '}
-          <a href={`mailto:${config.supportEmail}`} className="text-landing-ink hover:text-landing-amber-deep">
-            {config.supportEmail}
-          </a>{' '}
-          ·{' '}
-          <a
-            href={`tel:${config.supportPhone.replace(/[^+\d]/g, '')}`}
-            className="text-landing-ink hover:text-landing-amber-deep"
-          >
-            {config.supportPhone}
-          </a>
+          <p className="mt-3 max-w-[26em] text-[13px] leading-relaxed text-landing-muted">{t('landing.footerAlsoKnown')}</p>
+          <p className="mt-4 text-landing-muted">{t('landing.footerSupport')}</p>
+          <div>
+            <a href={`mailto:${config.supportEmail}`} className={link}>
+              {config.supportEmail}
+            </a>
+          </div>
+          <div>
+            <a href={`tel:${config.supportPhone.replace(/[^+\d]/g, '')}`} className={link}>
+              {config.supportPhone}
+            </a>
+          </div>
+          {/* -ml: the 44 px tap target is wider than the icon, so the icon lines up with the text above. */}
+          <div className="-ml-2.5 mt-2 flex items-center gap-1">
+            <a
+              href={config.youtubeUrl}
+              target="_blank"
+              rel="noopener"
+              aria-label={t('landing.footerYoutube')}
+              title={t('landing.footerYoutube')}
+              className="flex h-11 w-11 items-center justify-center rounded-full text-landing-ink hover:text-landing-amber-deep"
+            >
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="currentColor">
+                <path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8ZM9.8 15.1V8.9l5.8 3.1-5.8 3.1Z" />
+              </svg>
+            </a>
+            <a
+              href={config.instagramUrl}
+              target="_blank"
+              rel="noopener"
+              aria-label={t('landing.footerInstagram')}
+              title={t('landing.footerInstagram')}
+              className="flex h-11 w-11 items-center justify-center rounded-full text-landing-ink hover:text-landing-amber-deep"
+            >
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2}>
+                <rect x="3" y="3" width="18" height="18" rx="5" />
+                <circle cx="12" cy="12" r="4" />
+                <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+              </svg>
+            </a>
+            <a
+              href={config.facebookUrl}
+              target="_blank"
+              rel="noopener"
+              aria-label={t('landing.footerFacebook')}
+              title={t('landing.footerFacebook')}
+              className="flex h-11 w-11 items-center justify-center rounded-full text-landing-ink hover:text-landing-amber-deep"
+            >
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="currentColor">
+                <path d="M22 12a10 10 0 1 0-11.56 9.88v-6.99H7.9V12h2.54V9.8c0-2.5 1.49-3.89 3.78-3.89 1.09 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56V12h2.78l-.44 2.89h-2.34v6.99A10 10 0 0 0 22 12Z" />
+              </svg>
+            </a>
+            <a
+              href={config.telegramUrl}
+              target="_blank"
+              rel="noopener"
+              aria-label={t('landing.footerTelegram')}
+              title={t('landing.footerTelegram')}
+              className="flex h-11 w-11 items-center justify-center rounded-full text-landing-ink hover:text-landing-amber-deep"
+            >
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="currentColor">
+                <path d="M21.9 4.3 18.6 20c-.2 1.1-.9 1.4-1.8.9l-5-3.7-2.4 2.3c-.3.3-.5.5-1 .5l.4-5.1 9.3-8.4c.4-.4-.1-.6-.6-.2L6 13.5 1 12c-1.1-.3-1.1-1.1.2-1.6L20.5 3c.9-.3 1.7.2 1.4 1.3Z" />
+              </svg>
+            </a>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-x-4 gap-y-1">
-          {/* Separate documents, not app routes — a <Link> would land in the SPA's catch-all. */}
-          <a href="/kalkulyator-plytky" className="text-landing-ink hover:text-landing-amber-deep">
-            {t('landing.footerCalcTile')}
-          </a>
-          <a href="/kalkulyator-gipsokartonu" className="text-landing-ink hover:text-landing-amber-deep">
-            {t('landing.footerCalcDrywall')}
-          </a>
-          <a href="/kalkulyator-shtukaturky" className="text-landing-ink hover:text-landing-amber-deep">
-            {t('landing.footerCalcPlaster')}
-          </a>
-          <a href="/kalkulyator-styazhky" className="text-landing-ink hover:text-landing-amber-deep">
-            {t('landing.footerCalcScreed')}
-          </a>
-          <a href="/kalkulyator-ploshchi-stin" className="text-landing-ink hover:text-landing-amber-deep">
-            {t('landing.footerCalcWallArea')}
-          </a>
-          <a href="/zrazok-koshtorysu" className="text-landing-ink hover:text-landing-amber-deep">
-            {t('landing.footerSampleEstimate')}
-          </a>
-          <a href="/zrazok-akta" className="text-landing-ink hover:text-landing-amber-deep">
-            {t('landing.footerSampleAct')}
-          </a>
-          <Link to={routes.privacy} className="text-landing-ink hover:text-landing-amber-deep">
-            {t('privacy.footerLink')}
-          </Link>
-        </div>
-        {/* -ml: the 44 px tap target is wider than the icon, so the icon lines up with the text above. */}
-        <div className="-ml-2.5 flex items-center gap-1 md:ml-0">
-          <a
-            href={config.youtubeUrl}
-            target="_blank"
-            rel="noopener"
-            aria-label={t('landing.footerYoutube')}
-            title={t('landing.footerYoutube')}
-            className="flex h-11 w-11 items-center justify-center rounded-full text-landing-ink hover:text-landing-amber-deep"
-          >
-            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="currentColor">
-              <path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8ZM9.8 15.1V8.9l5.8 3.1-5.8 3.1Z" />
-            </svg>
-          </a>
-          <a
-            href={config.telegramUrl}
-            target="_blank"
-            rel="noopener"
-            aria-label={t('landing.footerTelegram')}
-            title={t('landing.footerTelegram')}
-            className="flex h-11 w-11 items-center justify-center rounded-full text-landing-ink hover:text-landing-amber-deep"
-          >
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="currentColor">
-              <path d="M21.9 4.3 18.6 20c-.2 1.1-.9 1.4-1.8.9l-5-3.7-2.4 2.3c-.3.3-.5.5-1 .5l.4-5.1 9.3-8.4c.4-.4-.1-.6-.6-.2L6 13.5 1 12c-1.1-.3-1.1-1.1.2-1.6L20.5 3c.9-.3 1.7.2 1.4 1.3Z" />
-            </svg>
-          </a>
-        </div>
+
+        <nav aria-label={t('landing.footerCalcs')}>
+          <p className={heading}>{t('landing.footerCalcs')}</p>
+          <ul>
+            <li><a href="/kalkulyator-plytky" className={link}>{t('landing.footerCalcTile')}</a></li>
+            <li><a href="/kalkulyator-gipsokartonu" className={link}>{t('landing.footerCalcDrywall')}</a></li>
+            <li><a href="/kalkulyator-shtukaturky" className={link}>{t('landing.footerCalcPlaster')}</a></li>
+            <li><a href="/kalkulyator-styazhky" className={link}>{t('landing.footerCalcScreed')}</a></li>
+            <li><a href="/kalkulyator-ploshchi-stin" className={link}>{t('landing.footerCalcWallArea')}</a></li>
+          </ul>
+        </nav>
+
+        <nav aria-label={t('landing.footerSamples')}>
+          <p className={heading}>{t('landing.footerSamples')}</p>
+          <ul>
+            <li><a href="/zrazok-koshtorysu" className={link}>{t('landing.footerSampleEstimate')}</a></li>
+            <li><a href="/zrazok-akta" className={link}>{t('landing.footerSampleAct')}</a></li>
+          </ul>
+        </nav>
+
+        <nav aria-label={t('landing.footerPartners')}>
+          <p className={heading}>{t('landing.footerPartners')}</p>
+          <ul>
+            <li>
+              <a href={LIGA_URL} target="_blank" rel="noopener noreferrer" className={link}>
+                {t('landing.footerLiga')}
+              </a>
+            </li>
+          </ul>
+        </nav>
+      </div>
+
+      <div className="mx-auto mt-8 flex max-w-[1160px] flex-col gap-1 border-t border-landing-line/60 py-5 text-xs text-landing-muted sm:flex-row sm:items-center sm:justify-between">
+        <span>{t('landing.footerCopyright')}</span>
+        <Link to={routes.privacy} className="inline-flex min-h-[36px] items-center hover:text-landing-ink">
+          {t('privacy.footerLink')}
+        </Link>
       </div>
     </footer>
   );

@@ -152,7 +152,9 @@ export function itemPts(it: MarkupItem): Pt[] {
   return [it.a, it.b];
 }
 
-export type MarkupUnit = 'cm' | 'm';
+/** Millimetres as a third unit (owner, 2026-12-17: tradesmen read tapes and plans in mm). */
+export type MarkupUnit = 'mm' | 'cm' | 'm';
+export const MARKUP_UNITS: readonly MarkupUnit[] = ['mm', 'cm', 'm'];
 
 /** How big the marks are drawn: a wall photo reads at «l», a scanned plan needs «s» (owner, 2026-12-07). */
 export const MARK_SIZES = ['s', 'm', 'l'] as const;
@@ -190,12 +192,13 @@ export function storedVersion(layer: Pick<MarkupLayer, 'v' | 'items'>): number {
 export function parseLength(input: string, unit: MarkupUnit): number | null {
   const s = input.replace(/\s/g, '').replace(',', '.');
   if (!/^\d+(\.\d+)?$/.test(s)) return null;
-  const mm = Math.round(Number(s) * (unit === 'm' ? 1000 : 10));
+  const mm = Math.round(Number(s) * (unit === 'm' ? 1000 : unit === 'mm' ? 1 : 10));
   return mm > 0 && mm <= MAX_MM ? mm : null;
 }
 
-/** 2455 mm → «245,5» (cm) or «2,455» (m) — the decimal comma, no unit. */
+/** 2455 mm → «2455» (mm), «245,5» (cm) or «2,455» (m) — the decimal comma, no unit. */
 export function formatLength(mm: number, unit: MarkupUnit): string {
+  if (unit === 'mm') return String(Math.round(mm));
   const n = unit === 'm' ? mm / 1000 : mm / 10;
   const s = unit === 'm' ? String(Math.round(n * 1000) / 1000) : String(Math.round(n * 10) / 10);
   return s.replace('.', ',');
@@ -317,7 +320,7 @@ export function parseLayer(raw: unknown): MarkupLayer | null {
   }
   // An older layer is read as what this app saves back: the version its items need, never less than 2.
   const kept = items.slice(0, MAX_ITEMS);
-  return { v: storedVersion({ v: l.v, items: kept }), w: l.w, h: l.h, unit: l.unit === 'm' ? 'm' : 'cm',
+  return { v: storedVersion({ v: l.v, items: kept }), w: l.w, h: l.h, unit: l.unit === 'm' || l.unit === 'mm' ? l.unit : 'cm',
     size: MARK_SIZES.includes(l.size as MarkSize) ? l.size : 'm', items: kept };
 }
 
@@ -339,9 +342,11 @@ const MIN_SCALE_PX = 20;
 
 /**
  * Millimetres per photo pixel, read off the dimensions he typed — the median, so one dimension on a
- * far wall does not drag the rest. Null = no typed dimension yet: a route then waits for its own
- * number. Only as good as the photo: a plan or a wall shot square-on is close, a room shot at an
- * angle is not — hence «≈» on everything it gives.
+ * far wall does not drag the rest. With no typed dimension, a wall reference with both sizes gives it
+ * (its perimeter in mm over its perimeter on the photo — owner, 2026-12-17: «воно ж знає вже якісь
+ * розміри»), so a route running past the reference's edge is not left at «?». Null = neither: a route
+ * then waits for its own number. Only as good as the photo: a plan or a wall shot square-on is close,
+ * a room shot at an angle is not — hence «≈» on everything it gives.
  */
 export function mmPerPx(layer: Pick<MarkupLayer, 'items'>): number | null {
   const ratios: number[] = [];
@@ -349,6 +354,13 @@ export function mmPerPx(layer: Pick<MarkupLayer, 'items'>): number | null {
     if (it.kind !== 'dim' || it.mm === null) continue;
     const px = segment(it.a, it.b);
     if (px >= MIN_SCALE_PX) ratios.push(it.mm / px);
+  }
+  if (!ratios.length) {
+    for (const it of layer.items) {
+      if (it.kind !== 'plane' || !planeFrame(it)) continue;
+      const px = pathPx([...it.pts, it.pts[0]]);
+      if (px >= MIN_SCALE_PX) ratios.push((2 * ((it.widthMm ?? 0) + (it.heightMm ?? 0))) / px);
+    }
   }
   if (!ratios.length) return null;
   ratios.sort((x, y) => x - y);

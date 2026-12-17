@@ -132,7 +132,7 @@ describe('LandingPage — the 2026-12-16 page (LANDING_V2)', () => {
   it('runs the blocks in the agreed order, «Повний контроль» gone, three nav links', () => {
     renderLanding();
     const ids = [...document.querySelectorAll('section[id]')].map((s) => s.id);
-    expect(ids).toEqual(['how', 'more', 'pricing', 'faq']);
+    expect(ids).toEqual(['how', 'liga', 'more', 'pricing', 'faq']);
     expect(screen.queryByText('Професійний вигляд і повний контроль')).toBeNull();
     for (const name of ['Як працює', 'Ціни', 'Питання']) {
       expect(screen.getAllByRole('link', { name }).some((a) => a.getAttribute('href')?.startsWith('#'))).toBe(true);
@@ -145,7 +145,8 @@ describe('LandingPage — the 2026-12-16 page (LANDING_V2)', () => {
     expect(text).toContain(`PRO — ${PLAN_PRICES.proMonth} ₴/міс.`);
     expect(text).toContain(`Безкоштовно — ${FREE_LIMITS.objects} об'єкти, без картки.`);
     expect(text).toContain(`${PLAN_PRICES.oneObject} ₴`);
-    expect(text).toContain(`Пів року — ${PLAN_PRICES.proHalfYear} ₴ (249 ₴/міс) · Рік — ${PLAN_PRICES.proYear} ₴ (229 ₴/міс)`);
+    expect(text).toContain(`Пів року — ${PLAN_PRICES.proHalfYear} ₴ (249 ₴/міс)`);
+    expect(text).toContain(`Рік — ${PLAN_PRICES.proYear} ₴ (229 ₴/міс)`);
     expect(text).toContain(`${PRO_LIMITS.photosPerObject} фото на об'єкт`);
     // The static first-paint copy in index.html and llms.txt are typed by hand — held to the same figures.
     for (const [where, copy] of [['index.html', indexHtml()], ['llms.txt', llmsTxt()]]) {
@@ -193,6 +194,50 @@ describe('LandingPage — the 2026-12-16 page (LANDING_V2)', () => {
     expect(names).toEqual(['В. Г.', 'Є. Ж.', 'А. Б.']);
     screen.getByRole('button', { name: 'Ще відгуки' }).click();
     expect(await screen.findByText('Д. Е.')).toBeTruthy();
+  });
+
+  it('Ліга майстрів: the agreed words, one link out in a new tab, counted; the footer links it too', () => {
+    renderLanding();
+    expect(screen.getByText('Majstr — партнер Ліги майстрів України')).toBeTruthy();
+    expect(screen.getByText('НАШ ПАРТНЕР')).toBeTruthy();
+    expect(screen.getByAltText('Ліга майстрів України').getAttribute('src')).toBe('/landing/liga-logo.png');
+    const cta = screen.getByRole('link', { name: /Дізнатися про Лігу/ });
+    expect(cta.getAttribute('href')).toBe('https://ligamaistriv.com.ua/');
+    expect(cta.getAttribute('target')).toBe('_blank');
+    expect(cta.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(cta.getAttribute('data-track')).toBe('liga:site');
+    expect(screen.getByRole('link', { name: 'Ліга майстрів України' }).getAttribute('href')).toBe('https://ligamaistriv.com.ua/');
+  });
+
+  it('after the design review: no hand-drawn accent over the photo, no button under the steps, no stock photos', () => {
+    renderLanding();
+    expect(screen.queryByText('Кошторис за 5 хвилин')).toBeNull();
+    expect(document.querySelector('[data-track="how:register"]')).toBeNull();
+    expect(document.querySelector('img[src*="card-master"], img[src*="card-brigadir"], img[src*="card-client"]')).toBeNull();
+    // The badge stays: it says what the product is, the H1 what it gives.
+    expect(screen.getByText('Програма для кошторису на ремонт — з телефона')).toBeTruthy();
+  });
+
+  it('the Organization structured data names the same live profiles the footer links', () => {
+    const blocks = [...indexHtml().matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+      .map((m) => JSON.parse(m[1]) as { '@type': string; sameAs?: string[] });
+    expect(blocks.find((b) => b['@type'] === 'Organization')?.sameAs).toEqual([
+      'https://www.youtube.com/@majstrpro', 'https://t.me/majstr_pro',
+      'https://www.instagram.com/majstr.pro/', 'https://www.facebook.com/profile.php?id=61595872487930',
+    ]);
+  });
+
+  it('the footer links every live social page, in a new tab', () => {
+    renderLanding();
+    for (const [name, href] of [
+      ['Majstr на YouTube', 'https://www.youtube.com/@majstrpro'],
+      ['Majstr в Instagram', 'https://www.instagram.com/majstr.pro/'],
+      ['Majstr у Facebook', 'https://www.facebook.com/profile.php?id=61595872487930'],
+    ]) {
+      const link = screen.getByRole('link', { name });
+      expect(link.getAttribute('href')).toBe(href);
+      expect(link.getAttribute('target')).toBe('_blank');
+    }
   });
 
   it('no published review — no block and no empty space', async () => {

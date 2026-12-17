@@ -320,6 +320,23 @@ function asUnsigned(view: Record<string, unknown>): Record<string, unknown> {
   return { ...view, status: 'SENT', signature: null };
 }
 
+/**
+ * The client's page cut to a few lines (owner, 2026-12-17): the frame runs from a section heading to «Разом» and
+ * «Підписати» — the whole 18-line estimate does not fit one phone screen, and a frame opening mid-table read as a
+ * glitch. The totals are recomputed from the lines kept, so the page still adds up.
+ */
+const PORTAL_LINES = [
+  'Укладання плитки кабанчик, «цегла»',
+  'Укладання плитки 600х600',
+  'Монтаж інсталяції для унітазу',
+  'Установка унітазу на готову інсталяцію',
+];
+function asShortPortal(view: Record<string, unknown>): Record<string, unknown> {
+  const items = (view.items as Array<{ name: string; lineTotal: number }>).filter((i) => PORTAL_LINES.includes(i.name));
+  const total = Math.round(items.reduce((sum, i) => sum + i.lineTotal, 0) * 100) / 100;
+  return { ...asUnsigned(view), items, worksSubtotal: total, materialsSubtotal: 0, total, balance: total };
+}
+
 async function newHowPage(browser: Browser, how: HowFixtures): Promise<Page> {
   const page = await newPage(browser, 2);
   const draftPath = `/api/estimates/${how.estimateId}`;
@@ -340,7 +357,7 @@ async function newHowPage(browser: Browser, how: HowFixtures): Promise<Page> {
     await route.fulfill({ status: 200, headers: cors(), contentType: 'application/json', body: JSON.stringify(body) });
   });
   await page.context().route(`${PORTAL}/api/public/estimates/**`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(asUnsigned(how.portal)) }));
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(asShortPortal(how.portal)) }));
   return page;
 }
 
@@ -369,8 +386,12 @@ async function shootHow(browser: Browser): Promise<void> {
   await page.goto(`${PORTAL}/portal/?t=demo`);
   const sign = page.getByRole('button', { name: 'Підписати' }).first();
   await sign.waitFor();
-  await sign.evaluate((el) => el.scrollIntoView({ block: 'end' }));
-  await page.evaluate(() => window.scrollBy(0, 40));
+  // From the first section heading down: «Разом» and «Підписати» have to be in the same frame.
+  await page.locator('tr.section').first().evaluate((el) => {
+    window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 1);
+  });
+  const box = await sign.boundingBox();
+  if (!box || box.y + box.height > 844) console.warn('  ! how-3-portal: «Підписати» is below the frame — fewer PORTAL_LINES');
   await saveWebp(page, 'how-3-portal', true);
   await page.context().close();
 

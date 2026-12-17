@@ -29,6 +29,8 @@ import {
   parseLength,
   pointCounts,
   routeLength,
+  MARKUP_UNITS,
+  type MarkupUnit,
 } from './markupModel.ts';
 import { COLOR_HEX, type SceneLabels, type Stamp, buildScene, canvasMeasure, drawScene, footerHeight, grabTest, nearestEnd } from './markupScene.ts';
 import { MarkupKeypad } from './MarkupKeypad.tsx';
@@ -156,6 +158,15 @@ export function PhotoMarkupEditor({
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [hover, setHover] = useState<{ photo: Pt; screen: Pt } | null>(null);
   const [frame, setFrame] = useState(0); // bumps a redraw when only the view moved
+  /**
+   * The mouse left the photo — for the buttons under it. The crosshair and the route's dashed leg hide
+   * then, instead of hanging at the photo's edge and pointing at the buttons (owner, 2026-12-17: «тягне
+   * пряму вниз до моїх кнопок»). The way drawing apps do it: the rubber band lives only over the canvas.
+   */
+  const [mouseAway, setMouseAway] = useState(false);
+  /** A mouse is the main pointer: a click places a corner, so «＋» gives way to the keys hint. */
+  const [finePointer] = useState(() =>
+    typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
   const overlayRef = useRef<HTMLDivElement>(null);
   const [overlayH, setOverlayH] = useState(0);
 
@@ -376,7 +387,7 @@ export function PhotoMarkupEditor({
     return () => cancelAnimationFrame(id);
     // crossAim reads refs and the size/overlay this effect already follows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, size, frame, hover, paint, overlayH]);
+  }, [state, size, frame, hover, paint, overlayH, mouseAway]);
 
   // The loupe: the spot under the finger, magnified, ABOVE the finger (Shift, CHI 2007 — ~22 mm over the
   // touch); near the top edge it moves to the side away from the finger. The finger never covers the point.
@@ -533,6 +544,7 @@ export function PhotoMarkupEditor({
       // A mouse with no button down: the crosshair follows it, so the route's leg follows the mouse.
       if (e.pointerType === 'mouse' && usesCrosshair(stateRef.current) && !stateRef.current.panel) {
         crossRef.current = clampCross(local(e));
+        if (mouseAway) setMouseAway(false);
         setFrame((f) => f + 1);
       }
       return;
@@ -658,7 +670,7 @@ export function PhotoMarkupEditor({
   const crosshairScreen = (): Pt => clampCross(crossRef.current ?? { x: size.w / 2, y: Math.max(40, (size.h - overlayH) / 2) });
   /** Where «＋» would land now — the same `aim` the reducer applies, for the preview and the guides. */
   const crossAim = (s: EditorState): Aim | null => {
-    if (!usesCrosshair(s) || s.panel || readOnly || size.w === 0) return null;
+    if (!usesCrosshair(s) || s.panel || readOnly || size.w === 0 || mouseAway) return null;
     return aim(s.layer, s.tool === 'route' || s.tool === 'plane' ? s.route : null, toPhoto(crosshairScreen()), tolerance(),
       { straight: s.straight, corner: s.tool === 'route' });
   };
@@ -726,6 +738,36 @@ export function PhotoMarkupEditor({
     }
   };
 
+  /** «✓ Завершити»: the route ends at the crosshair (when it is on the photo), else on its last corner. */
+  const finishRoute = () => {
+    dispatch(mouseAway
+      ? { type: 'finishRoute', id: newUuid() }
+      : { type: 'finishRoute', id: newUuid(), p: toPhoto(crosshairScreen()), tolerance: tolerance() });
+  };
+  /** A double click ends a route on its last corner — the click before it already placed that corner. */
+  const onDoubleClick = () => {
+    const s = stateRef.current;
+    if (s.armed && s.tool === 'route' && s.route && !s.panel && !readOnly) dispatch({ type: 'finishRoute', id: newUuid() });
+  };
+  // Keys while a route is drawn, as in drawing apps: Enter ends it, Esc / Backspace take the last corner back.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const s = stateRef.current;
+      if (!s.armed || s.tool !== 'route' || !s.route || s.panel || readOnly) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        dispatch({ type: 'finishRoute', id: newUuid() });
+      } else if (e.key === 'Escape' || e.key === 'Backspace') {
+        e.preventDefault();
+        dispatch({ type: 'routeUndo' });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [readOnly]);
+
   // What a tap just added, for the funnel — read off the reducer's NEXT state on the following render.
   const added = useRef<EditorState | null>(null);
   const countAdded = (before: EditorState) => { added.current = before; };
@@ -753,7 +795,7 @@ export function PhotoMarkupEditor({
   const hint = readOnly ? t('markup.newer')
     : !state.armed ? t(selected ? 'markup.hint.selected' : 'markup.hint.view')
     : state.tool === 'point' ? t('markup.hint.crossPoint')
-    : state.tool === 'route' ? t('markup.hint.crossRoute')
+    : state.tool === 'route' ? t(finePointer ? 'markup.route.mouseKeys' : 'markup.hint.crossRoute')
     : state.tool === 'label' ? t('markup.hint.crossLabel')
     : state.tool === 'plane' ? t('markup.hint.crossPlane', { n: (state.route?.length ?? 0) + 1 })
     : state.tool === 'dim' ? t(state.pending ? 'markup.hint.dimEnd' : 'markup.hint.dimStart')
@@ -833,6 +875,8 @@ export function PhotoMarkupEditor({
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
+            onPointerLeave={(e) => { if (e.pointerType === 'mouse' && !pointers.current.size) setMouseAway(true); }}
+            onDoubleClick={onDoubleClick}
             onWheel={onWheel}
           />
           {hover && (
@@ -845,7 +889,7 @@ export function PhotoMarkupEditor({
           )}
           {/* Points, routes and labels go where the crosshair is — the finger moves the photo under it and
               the button places, so a stray tap can never leave a dot (Google Maps measure, magicplan). */}
-          {usesCrosshair(state) && !state.panel && !readOnly && (
+          {usesCrosshair(state) && !state.panel && !readOnly && !mouseAway && (
             <div aria-hidden className="pointer-events-none absolute z-10"
               style={{ left: crosshairScreen().x - 22, top: crosshairScreen().y - 22, width: 44, height: 44 }}>
               {/* The ring says «grab me»: a press inside it drags the crosshair, outside it the photo. */}
@@ -910,12 +954,24 @@ export function PhotoMarkupEditor({
               corners — outside the scrolling chips, so it is never scrolled away. */}
           {state.armed && state.tool === 'route' && !state.panel && !readOnly && (
             <div className="flex gap-2 bg-[#0b0f14]/90 px-2 pt-2">
-              <button type="button" onClick={placeAtCrosshair}
-                className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-brand text-base font-bold text-white">
-                ＋ {t(state.route ? 'markup.cross.routeNext' : 'markup.cross.routeStart')}
-              </button>
-              {state.route && state.route.length >= 2 ? (
-                <button type="button" onClick={() => dispatch({ type: 'finishRoute', id: newUuid() })}
+              {/* With a mouse a click IS the corner — no «＋»; the keys are in the hint line above the photo. */}
+              {finePointer ? (
+                <span aria-hidden className="flex-1" />
+              ) : (
+                <button type="button" onClick={placeAtCrosshair}
+                  className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-brand text-base font-bold text-white">
+                  ＋ {t(state.route ? 'markup.cross.routeNext' : 'markup.cross.routeStart')}
+                </button>
+              )}
+              {state.route && (
+                <button type="button" onClick={() => dispatch({ type: 'routeUndo' })} aria-label={t('markup.route.undoCorner')}
+                  title={t('markup.route.undoCorner')}
+                  className="min-h-12 min-w-12 rounded-xl bg-white/10 px-3 text-lg font-bold text-white">
+                  ↶
+                </button>
+              )}
+              {state.route ? (
+                <button type="button" onClick={finishRoute}
                   className="min-h-12 rounded-xl bg-white px-4 text-sm font-bold text-[#0b0f14]">
                   ✓ {t('markup.route.finish')}
                 </button>
@@ -1210,7 +1266,7 @@ function MarkupPanel({
 
       <div className="flex items-center gap-3 px-3 pt-1">
         <span className="text-[15px] font-semibold text-white/90">{t('markup.more.unit')}</span>
-        {(['cm', 'm'] as const).map((u) => (
+        {MARKUP_UNITS.map((u) => (
           <button key={u} type="button" aria-pressed={unit === u} onClick={() => dispatch({ type: 'setUnit', unit: u })}
             className={cn('min-h-11 min-w-14 rounded-xl border px-3 text-sm font-bold', unit === u ? 'border-brand bg-brand text-white' : 'border-white/25')}>
             {t(`markup.keypad.${u}`)}
@@ -1261,11 +1317,11 @@ function MarkupPanel({
 
 type MarkupLayerItem = MarkupLayer['items'][number];
 
-function UnitSwitch({ unit, onUnit }: { unit: 'cm' | 'm'; onUnit: (u: 'cm' | 'm') => void }) {
+function UnitSwitch({ unit, onUnit }: { unit: MarkupUnit; onUnit: (u: MarkupUnit) => void }) {
   const { t } = useTranslation();
   return (
     <div className="flex gap-1">
-      {(['cm', 'm'] as const).map((u) => (
+      {MARKUP_UNITS.map((u) => (
         <button key={u} type="button" aria-pressed={unit === u} onClick={() => onUnit(u)}
           className={cn('min-h-11 min-w-12 rounded-lg px-2 text-sm font-bold', unit === u ? 'bg-brand text-white' : 'bg-white/10 text-white/80')}>
           {t(`markup.keypad.${u}`)}
@@ -1277,8 +1333,8 @@ function UnitSwitch({ unit, onUnit }: { unit: 'cm' | 'm'; onUnit: (u: 'cm' | 'm'
 
 function DimensionEntry({ initial, unit, onUnit, onCommit }: {
   initial: string;
-  unit: 'cm' | 'm';
-  onUnit: (u: 'cm' | 'm') => void;
+  unit: MarkupUnit;
+  onUnit: (u: MarkupUnit) => void;
   onCommit: (draft: string, next: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -1292,7 +1348,7 @@ function DimensionEntry({ initial, unit, onUnit, onCommit }: {
         </output>
         <UnitSwitch unit={unit} onUnit={onUnit} />
       </div>
-      <MarkupKeypad value={draft} fresh={fresh} onChange={(s) => { setFresh(false); setDraft(s); }} aside={<>
+      <MarkupKeypad value={draft} fresh={fresh} onChange={(s) => { setFresh(false); setDraft(s); }} integer={unit === 'mm'} aside={<>
         <button type="button" onClick={() => onCommit(draft, true)}
           className="flex-1 rounded-xl bg-white/10 text-sm font-bold">{t('markup.keypad.next')} →</button>
         <button type="button" onClick={() => onCommit(draft, false)}
@@ -1308,11 +1364,11 @@ function DimensionEntry({ initial, unit, onUnit, onCommit }: {
  */
 function RouteEntry({ initial, unit, typed, estimate, onUnit, onCommit }: {
   initial: string;
-  unit: 'cm' | 'm';
+  unit: MarkupUnit;
   typed: boolean;
   /** «7,4 м» read off the photo; null = no typed dimension to read it from. */
   estimate: string | null;
-  onUnit: (u: 'cm' | 'm') => void;
+  onUnit: (u: MarkupUnit) => void;
   onCommit: (draft: string) => void;
 }) {
   const { t } = useTranslation();
@@ -1329,7 +1385,7 @@ function RouteEntry({ initial, unit, typed, estimate, onUnit, onCommit }: {
         </output>
         <UnitSwitch unit={unit} onUnit={onUnit} />
       </div>
-      <MarkupKeypad value={draft} fresh={fresh} onChange={(s) => { setFresh(false); setDraft(s); }} aside={<>
+      <MarkupKeypad value={draft} fresh={fresh} onChange={(s) => { setFresh(false); setDraft(s); }} integer={unit === 'mm'} aside={<>
         {typed && estimate && (
           <button type="button" onClick={() => onCommit('')}
             className="flex-1 rounded-xl bg-white/10 px-1 text-xs font-bold leading-tight">{t('markup.route.fromPhoto')}</button>
@@ -1345,8 +1401,8 @@ function OpeningEntry({ initial, fromPhoto, unit, onUnit, onCommit }: {
   initial: { w: string; h: string; n: string };
   /** Width × height read off a wall reference it lies on — offered, taken only by his tap. */
   fromPhoto: { w: string; h: string } | null;
-  unit: 'cm' | 'm';
-  onUnit: (u: 'cm' | 'm') => void;
+  unit: MarkupUnit;
+  onUnit: (u: MarkupUnit) => void;
   onCommit: (v: { w: string; h: string; n: string }) => void;
 }) {
   const { t } = useTranslation();
@@ -1379,7 +1435,7 @@ function OpeningEntry({ initial, fromPhoto, unit, onUnit, onCommit }: {
         ))}
         <UnitSwitch unit={unit} onUnit={onUnit} />
       </div>
-      <MarkupKeypad value={v[field]} fresh={fresh} onChange={(s) => { setFresh(false); setV({ ...v, [field]: field === 'n' ? s.replace(/[^\d]/g, '') : s }); }} integer={field === 'n'} aside={<>
+      <MarkupKeypad value={v[field]} fresh={fresh} onChange={(s) => { setFresh(false); setV({ ...v, [field]: field === 'n' ? s.replace(/[^\d]/g, '') : s }); }} integer={field === 'n' || unit === 'mm'} aside={<>
         <button type="button" disabled={last} onClick={() => choose(order[order.indexOf(field) + 1])}
           className="flex-1 rounded-xl bg-white/10 text-sm font-bold disabled:opacity-40">{t('markup.keypad.next')} →</button>
         <button type="button" onClick={() => onCommit(v)}
@@ -1395,9 +1451,9 @@ function OpeningEntry({ initial, fromPhoto, unit, onUnit, onCommit }: {
  */
 function PlaneEntry({ initial, unit, bent, onUnit, onCommit }: {
   initial: { w: string; h: string };
-  unit: 'cm' | 'm';
+  unit: MarkupUnit;
   bent: boolean;
-  onUnit: (u: 'cm' | 'm') => void;
+  onUnit: (u: MarkupUnit) => void;
   onCommit: (v: { w: string; h: string }) => void;
 }) {
   const { t } = useTranslation();
@@ -1422,7 +1478,7 @@ function PlaneEntry({ initial, unit, bent, onUnit, onCommit }: {
         ))}
         <UnitSwitch unit={unit} onUnit={onUnit} />
       </div>
-      <MarkupKeypad value={v[field]} fresh={fresh} onChange={(x) => { setFresh(false); setV({ ...v, [field]: x }); }} aside={<>
+      <MarkupKeypad value={v[field]} fresh={fresh} onChange={(x) => { setFresh(false); setV({ ...v, [field]: x }); }} integer={unit === 'mm'} aside={<>
         <button type="button" disabled={field === 'h'} onClick={() => choose('h')}
           className="flex-1 rounded-xl bg-white/10 text-sm font-bold disabled:opacity-40">{t('markup.keypad.next')} →</button>
         <button type="button" onClick={() => onCommit(v)}

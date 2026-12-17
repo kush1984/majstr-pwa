@@ -23,6 +23,7 @@ export interface Release {
 }
 
 export const RELEASES: Release[] = [
+  { version: '1.112.2', items: [{ id: 'markupMm' }, { id: 'markupRouteFinish' }, { id: 'markupRouteScale' }] },
   { version: '1.112.1', items: [{ id: 'actKepHint' }] },
   { version: '1.112.0', items: [{ id: 'newLanding' }] },
   { version: '1.111.1', technical: true },

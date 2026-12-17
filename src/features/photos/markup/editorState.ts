@@ -87,7 +87,12 @@ export type EditorAction =
   /** `source` = 'laser' when the electronic tape sent it (see markupModel); the keypad omits it. */
   | { type: 'setDim'; id: string; mm: number | null; next?: boolean; source?: ValueSource }
   | { type: 'setRoute'; id: string; mm: number | null; source?: ValueSource }
-  | { type: 'finishRoute'; id: string }
+  /** `p` = the crosshair: the route ends THERE unless it already ends on that spot (owner, 2026-12-17 —
+   *  «Завершити» ended on the last «＋», so the dashed leg he was looking at was silently dropped).
+   *  No `p` (a mouse that left the photo, Enter, a double click): it ends on its last corner. */
+  | { type: 'finishRoute'; id: string; p?: Pt; tolerance?: number }
+  /** «↶»: the last corner of the route under way goes; the first one gone = no route. */
+  | { type: 'routeUndo' }
   | { type: 'setOpening'; id: string; widthMm: number | null; heightMm: number | null; count: number }
   /** A wall reference's real size; `id` = the new reference when the fourth corner places it. */
   | { type: 'setPlane'; id: string; widthMm: number | null; heightMm: number | null }
@@ -201,8 +206,10 @@ function routeAdd(s: EditorState, raw: Pt, tolerance: number, id?: string): Edit
   return { ...s, route: [...s.route, p] };
 }
 
-function finishRoute(s: EditorState, id: string): EditorState {
-  const pts = s.route;
+function finishRoute(s: EditorState, id: string, at?: Pt, tolerance = 0): EditorState {
+  const pts = at && s.route ? routeAdd(s, at, tolerance).route ?? s.route : s.route;
+  // One corner and nothing at the crosshair to end on: not a route yet — keep drawing.
+  if (pts && pts.length < 2 && at) return s;
   if (!pts || pts.length < 2) return { ...s, route: null };
   const item: MarkupItem = { id, kind: 'route', type: s.routeType, pts, mm: null, source: 'manual',
     color: s.color ?? ROUTE_TYPE_COLOR[s.routeType] };
@@ -220,6 +227,8 @@ export function editorReducer(s: EditorState, a: EditorAction): EditorState {
       return placeAt(s, a.p, a.tolerance, a.id);
     case 'routeAdd':
       return routeAdd(s, a.p, a.tolerance, a.id);
+    case 'routeUndo':
+      return s.route ? { ...s, route: s.route.length > 1 ? s.route.slice(0, -1) : null } : s;
     case 'disarm':
       return { ...s, armed: false, pending: null, route: null };
     case 'movePending':
@@ -268,7 +277,7 @@ export function editorReducer(s: EditorState, a: EditorAction): EditorState {
       return { ...next, panel: null, selectedId: null };
     }
     case 'finishRoute':
-      return finishRoute(s, a.id);
+      return finishRoute(s, a.id, a.p, a.tolerance);
     case 'setOpening':
       return {
         ...commit(s, replaceItem(s.layer, a.id, (i) =>
