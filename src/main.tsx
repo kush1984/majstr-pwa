@@ -17,6 +17,7 @@ import { trackPublicVisits } from './lib/visit.ts';
 import { router } from './routes/routes.tsx';
 import { shouldRetryQuery, queryRetryDelay } from './lib/queryRetry.ts';
 import { installOnlineTracking } from './lib/onlineStatus.ts';
+import { captureInstallPrompt } from './features/install/installState.ts';
 import './lib/i18n.ts';
 import './styles/index.css';
 
@@ -33,6 +34,9 @@ initPostHog();
 // is online: no offline banner, and online-only actions firing doomed requests instead of saying a
 // connection is needed. See onlineStatus.ts for why this is not the default.
 installOnlineTracking();
+
+// The browser offers its install dialog once, early — keep it for «Встановити застосунок» (one tap).
+captureInstallPrompt();
 
 // First-touch attribution from the entry URL, both dimensions, each stored once: ?ref= is the
 // partner, utm_* is the channel — a master can arrive on a partner link from TikTok.

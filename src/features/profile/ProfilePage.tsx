@@ -39,6 +39,7 @@ import { initials } from '@/lib/format.ts';
 import { TRADE_EMOJI } from '@/lib/labels.ts';
 import { config, routes } from '@/lib/config.ts';
 import { TelegramRow } from '@/features/inbox/TelegramRow.tsx';
+import { useInstallApp } from '@/features/install/InstallApp.tsx';
 import type { Plan, UserResponse } from '@/api/types.ts';
 
 /** Mirrors the backend cap (spring.servlet.multipart.max-file-size: 2MB) so we
@@ -64,6 +65,7 @@ export function ProfilePage() {
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const install = useInstallApp('profile');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
@@ -287,6 +289,12 @@ export function ProfilePage() {
 
       {/* Menu */}
       <div className="overflow-hidden rounded-card border border-border bg-surface">
+        {/* First, until it is done on this device (iteration-install-app): one tap where the browser
+            can install, the few steps for this device where it cannot. */}
+        {install.visible && (
+          <MenuRow icon="📲" title={t('install.rowTitle')} sub={t('install.rowSub')} onClick={install.start} />
+        )}
+        {install.sheet}
         <MenuRow
           icon="✏️"
           title={t('profile.editProfile')}

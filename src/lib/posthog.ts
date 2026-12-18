@@ -82,6 +82,12 @@ interface EventMap {
   /** «Потрібен акт з КЕП для компанії?» on the act's «Що далі?» — a tap on the way to Diia. Only that it
    *  happened: how many masters need a qualified-signature act before we integrate Дія.Підпис. */
   act_kep_hint_click: undefined;
+  /** «Встановити застосунок» (iteration-install-app): a tap on the card or the profile row — `way` is the
+   *  browser's own one-tap dialog or our few steps when the browser has none. */
+  app_install_tap: { from: 'card' | 'profile'; way: 'prompt' | 'guide'; platform: string };
+  /** This device has Majstr installed — once per device: the dialog accepted, the browser's
+   *  `appinstalled`, or the first start from the icon (iOS has no other signal). */
+  app_installed: { how: 'prompt' | 'browser' | 'icon'; platform: string };
   /**
    * Dictation is the ONE flow here where PostHog is not a second opinion but the only possible
    * source. `parse` persists nothing at all, and `commit` goes through `appendItems`, which

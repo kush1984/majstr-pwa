@@ -2470,6 +2470,57 @@
     "clientDataBody": "By entering client data (name, address, phone), I confirm that I have the right to enter it to prepare an estimate, and I instruct Majstr to store and process this data to operate the service. The master is responsible for having grounds to enter the client's data.",
     "clientDataConfirm": "Understood, I confirm"
   },
+  "install": {
+    "rowTitle": "Install the app",
+    "rowSub": "An icon on your screen — opens like a regular app",
+    "cardTitlePhone": "Put Majstr on your phone",
+    "cardTitleComputer": "Put Majstr on your computer",
+    "cardText": "It will open from an icon, full screen, like a regular app. And you will be notified when a client signs.",
+    "installNow": "Install",
+    "howTo": "How to install",
+    "notNow": "Not now",
+    "done": "Done! Majstr is on your screen.",
+    "sheetTitle": "Install Majstr",
+    "why": "Not from the App Store or Google Play — Majstr installs right from the browser in a minute. Then you open it from its icon.",
+    "otherDevice": "Another device?",
+    "copyLink": "Copy the majstr.pro link",
+    "linkCopied": "Link copied",
+    "device": {
+      "ios": "iPhone / iPad",
+      "android": "Android",
+      "desktop": "Computer (Chrome, Edge)",
+      "mac-safari": "Mac (Safari)"
+    },
+    "steps": {
+      "ios": {
+        "1": "Tap «Share» (a square with an arrow up) — at the bottom in Safari, in the address bar in Chrome.",
+        "2": "Scroll the list and choose «Add to Home Screen».",
+        "3": "Tap «Add» — the Majstr icon appears among your apps."
+      },
+      "ios-inapp": {
+        "1": "Majstr is open inside another app — it cannot be installed from here.",
+        "2": "Copy the link, open Safari, paste it into the address bar and install from there."
+      },
+      "mac-safari": {
+        "1": "In the menu at the top of the screen choose «File» → «Add to Dock».",
+        "2": "Click «Add» — Majstr appears in the Dock. No such item — update macOS or open majstr.pro in Chrome."
+      },
+      "android": {
+        "1": "Tap the browser menu — ⋮ at the top right.",
+        "2": "Choose «Install app» or «Add to Home screen».",
+        "3": "Confirm — the Majstr icon appears on your phone's screen."
+      },
+      "desktop": {
+        "1": "At the right of the address bar click the install icon (a monitor with an arrow).",
+        "2": "No icon — open the browser menu ⋮ and find «Install Majstr».",
+        "3": "Confirm — Majstr opens in its own window, with an icon on the desktop."
+      },
+      "desktop-firefox": {
+        "1": "Firefox does not install web apps.",
+        "2": "Copy the link and open it in Chrome or Edge — there it is one button."
+      }
+    }
+  },
   "offer": {
     "back": "Back",
     "footerLink": "Public Offer"
@@ -3454,6 +3505,7 @@
       "objectProgress": "An object card «In progress» shows how much work is done and how much is paid — no need to open the economy.",
       "samplePdf": "The estimate and act samples on the website now download as PDF — show a client what the document will look like.",
       "newLanding": "A new majstr.pro home page: how it works, prices and masters' reviews — easy to show colleagues.",
+      "installApp": "Majstr on your phone or computer with an icon — in Profile, one tap where the browser allows it.",
       "actKepHint": "An act for a company: a hint on signing it with a qualified e-signature in Diia.",
       "markupMm": "Sizes on a photo can now be typed in millimetres too.",
       "markupRouteFinish": "Routes: «Finish» ends where the crosshair is; «↶» removes the last corner; on a computer — click, double-click and Esc.",

@@ -23,6 +23,7 @@ import { AppReviewPromptCard } from '@/features/appReview/AppReviewPromptCard.ts
 import { RegionAskCard } from '@/features/region/RegionAskCard.tsx';
 import { VerifiedTrialCard } from './VerifiedTrialCard.tsx';
 import { WhatsNewSheet } from '@/features/whatsNew/WhatsNewSheet.tsx';
+import { InstallAppCard, useInstallCardVisible } from '@/features/install/InstallApp.tsx';
 import { CalcCarryHandler } from './CalcCarryHandler.tsx';
 import { TransferCard } from './TransferCard.tsx';
 import { useSampleProject } from '@/features/projects/useSampleProject.ts';
@@ -42,6 +43,7 @@ export function DashboardPage() {
   const metrics = useDashboardMetrics();
   const projects = useProjects();
   const limits = usePlanLimits();
+  const installCard = useInstallCardVisible();
   const sample = useSampleProject();
   // The global CTA creates a NEW object, so the FREE object cap gates it — same
   // as the Об'єкти list. Without this the button led to /new and a dead-end
@@ -127,7 +129,9 @@ export function DashboardPage() {
       {/* One question at a time, and never on the very first screen: the region once he has an
           object, the rating only after the region is answered (V218, V219). */}
       {projects.isSuccess && projects.data.some((p) => p.sample !== true) && <RegionAskCard />}
-      {me?.region && <AppReviewPromptCard />}
+      {/* …and «Постав Majstr на телефон» before the rating: the install helps him every day, the rating
+          can wait — still one card at a time (iteration-install-app). */}
+      {me?.region && (installCard ? <InstallAppCard /> : <AppReviewPromptCard />)}
 
       {atProjectLimit && (
         <div className="mb-5">
