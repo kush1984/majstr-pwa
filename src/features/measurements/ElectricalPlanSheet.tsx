@@ -29,10 +29,11 @@ type Step = 'source' | 'pages' | 'parsing' | 'review';
 /** Legend wording → chase kind, for seeding the calculator drops. Heuristic; the master fixes it. */
 function chaseKind(type: string): string {
   const s = type.toLowerCase();
-  if (s.includes('розетк')) return 'socket';
+  // «розет», not «розетк»: «Блок розеток і вимикача» is sockets, not a switch.
+  if (s.includes('розет')) return 'socket';
   if (s.includes('вимикач')) return 'switch';
   if (s.includes('світильник') || s.includes('бра') || s.includes('люстр') || s.includes('освітл') || s.includes('лед')) return 'light';
-  if (s.includes('кондиц') || s.includes('вивід') || s.includes('витяж')) return 'outlet';
+  if (s.includes('кондиц') || s.includes('вивід') || s.includes('вивод') || s.includes('витяж')) return 'outlet';
   return 'socket';
 }
 

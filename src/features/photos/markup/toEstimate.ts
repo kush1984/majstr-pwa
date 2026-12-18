@@ -58,48 +58,73 @@ export function unitFits(q: Pick<PhotoQuantity, 'kind'>, unit: Unit): boolean {
 }
 
 /**
- * What a fitting position's name says. `need`: one of these or it is not this work at all; `prefer`:
+ * What a fitting position's name says. `need`: one of these or it is not this work at all; `also`:
+ * and one of these too (a drain POINT is «вивід каналізації», not a valve on the sewer); `prefer`:
  * each one found is a point more («2,5» for socket cable); `avoid`: a name with one of these is a
- * different job that shares the word («автоматичні вимикачі» are not a light switch). Stems, lower
- * case — matched inside words. Checked against the real library names (owner's phone check).
+ * different job that shares the word — a special-purpose one («розетка на дин-рейку», «RJ45»,
+ * «ландшафтні світильники») or a neighbour («автоматичні вимикачі» are not a light switch). Without
+ * `avoid` such a name ties with the plain position and, being shorter, is listed before it (owner,
+ * 2026-12-18: a socket proposed «на дин-рейку», «RJ45», «для електроплити» and never the plain one).
+ * Stems, lower case, matched at the START of a word: «провід» is not in «трубопровід», «розет» is
+ * not in «водорозетки» — and short enough for «розеток», the plain position's plural (with «розетк»
+ * the plain «…розеток та вимикачів» was never a socket at all). Checked against every name of the
+ * library (all trades) — `toEstimate.test.ts`.
  */
 /** Weak-current cables share «кабель» with a power line but are another job and another price. */
-const LOW_CURRENT = ['тв-', 'інтернет', 'вит', 'відеонагляд', 'телефон', 'антен'];
+const LOW_CURRENT = ['тв', 'інтернет', 'rj45', 'вит', 'відеонагляд', 'телефон', 'антен'];
+/** Things around a cable that are not laying it, and cables for one appliance. */
+const NOT_A_CABLE_RUN = ['канал', 'лотк', 'кришк', 'перегородк', 'шинопровод', 'ретро', 'транше', 'генератор',
+  'зарядн', 'прорізан', 'штробл'];
+const CABLE = ['кабел', 'провод', 'провід'];
+/** A pipe run on a wall photo: not the sewer's, the heating's, a cable's sleeve or outdoor work. */
+const NOT_A_WATER_PIPE = ['каналіз', 'опален', 'кабел', 'теплоізоляц', 'дренаж', 'водосток', 'профільн', 'транше',
+  'зовнішн', 'штробл'];
 
-const NAME_HINTS: Record<PhotoQuantity['key'], { need: string[]; prefer?: string[]; avoid?: string[] }> = {
-  'point:socket': { need: ['розетк'] },
-  'point:switch': { need: ['вимикач'], avoid: ['автомат'] },
-  'point:light': { need: ['світильник', 'люстр', 'точков'] },
-  'point:water': { need: ['вивід', 'виводу', 'виводів'], prefer: ['вод'] },
-  'point:drain': { need: ['каналіз'], prefer: ['вивід', 'виводу'] },
+const NAME_HINTS: Record<PhotoQuantity['key'], { need: string[]; also?: string[]; prefer?: string[]; avoid?: string[] }> = {
+  'point:socket': { need: ['розет'], prefer: ['підключен'],
+    avoid: [...LOW_CURRENT, 'дин-рейк', 'силов', 'електроплит', 'промислов', 'фасад', 'вологозахищ', 'ip44', 'плитк'] },
+  'point:switch': { need: ['вимикач'], prefer: ['підключен'], avoid: ['автомат', 'прохідн', 'перехресн', 'плитк'] },
+  'point:light': { need: ['світильник', 'люстр', 'бра', 'софіт'], prefer: ['підключен'],
+    avoid: ['гак', 'ландшафт', 'аварійн', 'евакуац', 'армстронг', 'треков', 'свердлін', 'платформ', 'складан'] },
+  'point:water': { need: ['вивод', 'вивід'], prefer: ['вод', 'кінцев'], avoid: ['кабел', 'каналіз', 'світильник'] },
+  'point:drain': { need: ['каналіз'], also: ['вивод', 'вивід'] },
   'point:other': { need: [] },
-  'route:sockets': { need: ['кабел', 'провод', 'провід'], prefer: ['2,5', '2.5', 'розетк'], avoid: LOW_CURRENT },
-  'route:lighting': { need: ['кабел', 'провод', 'провід'], prefer: ['1,5', '1.5', 'освітл'], avoid: LOW_CURRENT },
-  'route:power': { need: ['кабел', 'провод', 'провід'], prefer: ['силов', '×4', 'х4', 'x4', '×6', 'х6', 'x6'], avoid: LOW_CURRENT },
-  'route:cold': { need: ['труб', 'водопров', 'водопостач'], prefer: ['водопров', 'водопостач', 'холодн'] },
-  'route:hot': { need: ['труб', 'водопров', 'водопостач'], prefer: ['водопров', 'водопостач', 'гаряч'] },
-  'route:drain': { need: ['каналіз'] },
-  'route:heating': { need: ['опален'] },
+  'route:sockets': { need: CABLE, prefer: ['2,5', '2.5', 'розет'], avoid: [...LOW_CURRENT, ...NOT_A_CABLE_RUN, 'силов'] },
+  'route:lighting': { need: CABLE, prefer: ['1,5', '1.5', 'освітл'], avoid: [...LOW_CURRENT, ...NOT_A_CABLE_RUN, 'силов'] },
+  'route:power': { need: CABLE, prefer: ['силов', '×4', 'х4', 'x4', '×6', 'х6', 'x6'], avoid: [...LOW_CURRENT, ...NOT_A_CABLE_RUN] },
+  'route:cold': { need: ['труб', 'водопров', 'водопостач'], prefer: ['водопров', 'водопостач', 'холодн'], avoid: NOT_A_WATER_PIPE },
+  'route:hot': { need: ['труб', 'водопров', 'водопостач'], prefer: ['водопров', 'водопостач', 'гаряч'], avoid: NOT_A_WATER_PIPE },
+  'route:drain': { need: ['каналіз'], prefer: ['труб'], avoid: ['шумоізоляц', 'зовнішн', 'штробл', 'заробк'] },
+  'route:heating': { need: ['опален'], prefer: ['труб', 'прокладан'], avoid: ['кабел', 'штробл', 'заробк'] },
   'route:other': { need: [] },
 };
 
 const fold = (s: string) => s.toLocaleLowerCase('uk');
 
-/** A drawn mark is something to BUILD: taking out, finding or measuring the old is never it. */
-const NOT_A_BUILD = ['демонтаж', 'пошук', 'вимірюван', 'ремонт'];
+/** `stem` begins a word of `name` (folded): anything but a letter before it. «2,5» after «3×» counts. */
+function hasStem(name: string, stem: string): boolean {
+  for (let i = name.indexOf(stem); i >= 0; i = name.indexOf(stem, i + 1)) {
+    if (i === 0 || !/\p{L}/u.test(name[i - 1])) return true;
+  }
+  return false;
+}
+const hasAny = (name: string, stems: readonly string[]) => stems.some((w) => hasStem(name, w));
+
+/** A drawn mark is something to BUILD: taking out, finding, measuring, checking or patching the old is never it. */
+const NOT_A_BUILD = ['демонтаж', 'пошук', 'вимірюван', 'ремонт', 'перевірк', 'прочищ', 'фарбуван', 'заробк', 'закладен'];
 /** Words of putting a thing in — what a drawn mark asks for. */
 const BUILD = ['встановлен', 'установк', 'монтаж', 'прокладан', 'прокладк', 'укладан'];
 
 function score(q: PhotoQuantity, item: CatalogItemResponse): number {
   const hint = NAME_HINTS[q.key];
   const name = fold(item.name);
-  if (!hint.need.length || !hint.need.some((w) => name.includes(w))) return 0;
-  if (NOT_A_BUILD.some((w) => name.includes(w)) || (hint.avoid ?? []).some((w) => name.includes(w))) return 0;
+  if (!hint.need.length || !hasAny(name, hint.need) || (hint.also && !hasAny(name, hint.also))) return 0;
+  if (hasAny(name, NOT_A_BUILD) || hasAny(name, hint.avoid ?? [])) return 0;
   let s = 1;
-  for (const w of hint.prefer ?? []) if (name.includes(w)) s += 1;
+  for (const w of hint.prefer ?? []) if (hasStem(name, w)) s += 1;
   // A photo counts WORK — the material is a later question (the calculator answers it).
   if (item.type === 'WORK') s += 0.5;
-  if (BUILD.some((w) => name.includes(w))) s += 0.25;
+  if (hasAny(name, BUILD)) s += 0.25;
   return s;
 }
 
