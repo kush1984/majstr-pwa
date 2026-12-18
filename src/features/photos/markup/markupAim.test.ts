@@ -36,6 +36,13 @@ describe('aim — guides to what is already placed', () => {
       { straight: false, corner: true });
     expect(a).toMatchObject({ p: { x: 100, y: 300 }, onPoint: true });
   });
+
+  it('of two sockets side by side, the corner lands on the NEAREST — not on the one placed last', () => {
+    // owner, 2026-12-18: the drop from the corner ran aslant onto the newer socket, past the one under it
+    const two = layer([socket('s5', 277, 1247), socket('s6', 337, 1247)]);
+    const a = aim(two, [{ x: 277, y: 817 }], { x: 281, y: 1245 }, 80, { straight: true, corner: true });
+    expect(a).toMatchObject({ p: { x: 277, y: 1247 }, onPoint: true });
+  });
 });
 
 describe('«Рівно» — every leg level or plumb', () => {

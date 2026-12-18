@@ -34,12 +34,16 @@ function anchors(layer: MarkupLayer, route: Pt[] | null): Pt[] {
 export function aim(layer: MarkupLayer, route: Pt[] | null, raw: Pt, tolerance: number,
   opts: { straight: boolean; corner: boolean }): Aim {
   if (opts.corner) {
-    for (let i = layer.items.length - 1; i >= 0; i--) {
-      const it = layer.items[i];
-      if (it.kind === 'point' && Math.hypot(it.p.x - raw.x, it.p.y - raw.y) < tolerance) {
-        return { p: it.p, onPoint: true, guideX: null, guideY: null };
-      }
+    // The NEAREST point within a finger, not the last one placed: with two sockets side by side the
+    // cable dropped onto the newer one and ran aslant past the socket right under it (owner, 2026-12-18).
+    let near: Pt | null = null;
+    let best = tolerance;
+    for (const it of layer.items) {
+      if (it.kind !== 'point') continue;
+      const d = Math.hypot(it.p.x - raw.x, it.p.y - raw.y);
+      if (d < best) { best = d; near = it.p; }
     }
+    if (near) return { p: near, onPoint: true, guideX: null, guideY: null };
   }
   const catchPx = tolerance * GUIDE_SHARE;
   let x = raw.x;
