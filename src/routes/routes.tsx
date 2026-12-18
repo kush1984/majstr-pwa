@@ -78,6 +78,7 @@ const ResetPasswordPage = lazyPage(
   (m) => m.ResetPasswordPage,
 );
 const PrivacyPage = lazyPage(() => import('@/features/legal/PrivacyPage.tsx'), (m) => m.PrivacyPage);
+const OfferPage = lazyPage(() => import('@/features/legal/OfferPage.tsx'), (m) => m.OfferPage);
 const BillingReturnPage = lazyPage(
   () => import('@/features/billing/BillingReturnPage.tsx'),
   (m) => m.BillingReturnPage,
@@ -143,6 +144,8 @@ export const appRoutes: RouteObject[] = [
   // Public: the privacy policy is reachable without auth (landing footer, the
   // registration consent link, robots-indexable).
   { path: routes.privacy, element: <PrivacyPage /> },
+  // Public: the offer a payment accepts (checkout modal, registration, landing footer).
+  { path: routes.offer, element: <OfferPage /> },
   // Public partner alias: stores ref=liga first-touch, then → landing.
   { path: routes.liga, element: <LigaRoute /> },
   // Root: marketing landing for guests, dashboard for authed users.

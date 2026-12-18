@@ -240,6 +240,12 @@ describe('LandingPage — the 2026-12-16 page (LANDING_V2)', () => {
     }
   });
 
+  it('the footer links the public offer beside the privacy policy (both landings share it)', () => {
+    renderLanding();
+    expect(screen.getByRole('link', { name: 'Публічна оферта' }).getAttribute('href')).toBe('/oferta');
+    expect(screen.getByRole('link', { name: 'Політика конфіденційності' }).getAttribute('href')).toBe('/privacy');
+  });
+
   it('no published review — no block and no empty space', async () => {
     stubReviews([], { count: 0, average: null });
     renderLanding();

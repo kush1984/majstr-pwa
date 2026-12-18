@@ -103,7 +103,9 @@ export function GoogleSignIn() {
       <div ref={slot} className="flex min-h-[44px] w-full justify-center" data-testid="google-sign-in" />
       {ready && (
         <p className="text-center text-xs text-muted">
-          {t('auth.googleConsentPre')}{' '}
+          {t('auth.googleConsentPre')}
+          <Link to={routes.offer} className="underline">{t('consent.offerLink')}</Link>
+          {t('consent.and')}
           <Link to={routes.privacy} className="underline">{t('consent.privacyLink')}</Link>
         </p>
       )}

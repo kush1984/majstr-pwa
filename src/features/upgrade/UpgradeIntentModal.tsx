@@ -7,6 +7,7 @@ import { toast } from '@/hooks/useToast.ts';
 import { toAppError } from '@/api/errors.ts';
 import { billingApi } from '@/api/billing.ts';
 import { cn } from '@/lib/cn.ts';
+import { routes } from '@/lib/config.ts';
 import { usePlanLimits } from '@/features/plan/usePlanLimits.ts';
 import type { BillingPeriod } from '@/api/types.ts';
 
@@ -233,6 +234,14 @@ export function UpgradeIntentModal({ open, onClose, mode = 'pro', unlockProjectI
         {shown === 'pro' && (
           <p className="text-center text-xs text-muted">{renew ? payNote[period] : t('billing.payOneTimeNote')}</p>
         )}
+        <p className="text-center text-xs text-muted">
+          {t('billing.offerAcceptPre')}
+          {/* A plain <a>, not <Link>: this modal also opens from the offline banner's sync sheet, which
+              App.tsx mounts above the router. */}
+          <a href={routes.offer} target="_blank" rel="noopener noreferrer" className="underline">
+            {t('billing.offerAcceptLink')}
+          </a>
+        </p>
       </div>
     </Modal>
     {verifyOpen && (

@@ -233,6 +233,15 @@ export function RegisterPage() {
           <p className="text-center text-xs leading-snug text-gray-500">
             {t('consent.registerPre')}
             <Link
+              to={routes.offer}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-brand-700 underline"
+            >
+              {t('consent.offerLink')}
+            </Link>
+            {t('consent.and')}
+            <Link
               to={routes.privacy}
               target="_blank"
               rel="noopener noreferrer"

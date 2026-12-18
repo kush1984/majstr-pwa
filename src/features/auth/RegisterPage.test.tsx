@@ -152,6 +152,7 @@ describe('RegisterPage — privacy consent is the button press', () => {
     expect(container.querySelector('input[type="checkbox"]')).toBeNull();
     expect(screen.getByText(/Натискаючи «Створити акаунт», ви погоджуєтеся з/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Політикою конфіденційності' }).getAttribute('href')).toBe(routes.privacy);
+    expect(screen.getByRole('link', { name: 'Публічною офертою' }).getAttribute('href')).toBe(routes.offer);
   });
 
   it('registers with consent:true — the API still requires it', async () => {

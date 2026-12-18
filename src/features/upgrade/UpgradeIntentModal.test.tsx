@@ -9,6 +9,7 @@ import { toast } from '@/hooks/useToast.ts';
 import { PLAN_LIMITS_KEY } from '@/features/plan/usePlanLimits.ts';
 import { aPlanLimits } from '@/test/factories.ts';
 import type { PlanLimits } from '@/api/types.ts';
+import { routes } from '@/lib/config.ts';
 
 vi.mock('@/api/billing.ts', () => ({
   billingApi: { checkout: vi.fn(), checkoutObject: vi.fn() },
@@ -26,6 +27,7 @@ beforeEach(() => {
 function withQuery(node: ReactNode, limits?: PlanLimits) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   if (limits) qc.setQueryData(PLAN_LIMITS_KEY, limits);
+  // No router on purpose: the modal also opens above it (the offline banner's sync sheet).
   return <QueryClientProvider client={qc}>{node}</QueryClientProvider>;
 }
 
@@ -164,5 +166,16 @@ describe('UpgradeIntentModal — PRO, one object, or the choice (V214)', () => {
       { ...free, objectsBoughtLastMonth: 1 },
     ));
     expect(screen.getByText(/PRO за 299 ₴ вигідніший/)).toBeTruthy();
+  });
+});
+
+describe('UpgradeIntentModal — the public offer', () => {
+  it('names the offer a payment accepts, opened in a new tab so the modal stays', () => {
+    render(withQuery(<UpgradeIntentModal open onClose={() => {}} />, aPlanLimits({ plan: 'FREE', autoRenewAvailable: true })));
+
+    expect(screen.getByText(/Оплачуючи, ви приймаєте умови/)).toBeTruthy();
+    const link = screen.getByRole('link', { name: 'Публічної оферти' });
+    expect(link.getAttribute('href')).toBe(routes.offer);
+    expect(link.getAttribute('target')).toBe('_blank');
   });
 });

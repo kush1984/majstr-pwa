@@ -600,9 +600,14 @@ export function LandingFooter() {
 
       <div className="mx-auto mt-8 flex max-w-[1160px] flex-col gap-1 border-t border-landing-line/60 py-5 text-xs text-landing-muted sm:flex-row sm:items-center sm:justify-between">
         <span>{t('landing.footerCopyright')}</span>
-        <Link to={routes.privacy} className="inline-flex min-h-[36px] items-center hover:text-landing-ink">
-          {t('privacy.footerLink')}
-        </Link>
+        <span className="flex flex-wrap gap-x-5">
+          <Link to={routes.offer} className="inline-flex min-h-[36px] items-center hover:text-landing-ink">
+            {t('offer.footerLink')}
+          </Link>
+          <Link to={routes.privacy} className="inline-flex min-h-[36px] items-center hover:text-landing-ink">
+            {t('privacy.footerLink')}
+          </Link>
+        </span>
       </div>
     </footer>
   );

@@ -74,6 +74,7 @@ export const routes = {
   forgotPassword: '/forgot-password',
   resetPassword: '/reset-password',
   privacy: '/privacy',
+  offer: '/oferta',
   liga: '/liga',
   home: '/',
   projects: '/projects',
