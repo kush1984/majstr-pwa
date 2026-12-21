@@ -263,6 +263,8 @@
     "footerCalcDrywall": "Drywall calculator",
     "footerCalcPlaster": "Plaster calculator",
     "footerCalcScreed": "Screed calculator",
+    "footerCalcConcrete": "Concrete calculator",
+    "footerCalcGasBlock": "Aerated block calculator",
     "footerCalcWallArea": "Wall area calculator",
     "footerSampleEstimate": "Sample estimate",
     "footerSampleAct": "Sample work act",

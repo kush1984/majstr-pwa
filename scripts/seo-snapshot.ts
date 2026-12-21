@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CALC_CASES, reduce, type CalcSnapshot, type SnapshotMaterial } from './seo-calc-cases.ts';
+import { CALC_CASES, reduce, reduceGeometry, type CalcSnapshot, type SnapshotGeometry, type SnapshotMaterial } from './seo-calc-cases.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const file = path.join(root, 'src', 'seo', 'calc-snapshot.json');
@@ -25,8 +25,12 @@ async function live(): Promise<CalcSnapshot> {
       body: JSON.stringify({ calculator: c.calculator, inputs: c.inputs }),
     });
     if (!res.ok) throw new Error(`${c.label}: HTTP ${res.status} ${await res.text()}`);
-    const body = (await res.json()) as { materials: SnapshotMaterial[] };
-    rows.push({ ...(c.id ? { id: c.id } : {}), label: c.label, calculator: c.calculator, inputs: c.inputs, materials: reduce(body.materials) });
+    const body = (await res.json()) as { materials: SnapshotMaterial[]; geometry?: SnapshotGeometry | null };
+    rows.push({
+      ...(c.id ? { id: c.id } : {}), label: c.label, calculator: c.calculator, inputs: c.inputs,
+      ...(body.geometry ? { geometry: reduceGeometry(body.geometry) } : {}),
+      materials: reduce(body.materials),
+    });
   }
   return { rows };
 }

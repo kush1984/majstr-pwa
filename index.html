@@ -19,7 +19,7 @@
 
     <!-- Open Graph (link previews / SEO). Static so crawlers see them without
          running JS; the landing at "/" is the public entry point. -->
-    <meta property="og:title" content="Majstr — кошторис клієнту за 5 хвилин" />
+    <meta property="og:title" content="Majstr (Майстер Про) — кошторис клієнту за 5 хвилин" />
     <meta property="og:description" content="Заміряй об'єкт, склади кошторис із каталогу з цінами й надішли клієнту посилання, де він підпише онлайн. Для плиточників, електриків, сантехніків, малярів і бригад." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://majstr.pro/" />
@@ -33,10 +33,23 @@
 
     <!-- Twitter card (also used by some other scrapers). -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Majstr — кошторис клієнту за 5 хвилин" />
+    <meta name="twitter:title" content="Majstr (Майстер Про) — кошторис клієнту за 5 хвилин" />
     <meta name="twitter:description" content="Заміряй об'єкт, склади кошторис із каталогу з цінами й надішли клієнту посилання, де він підпише онлайн." />
     <meta name="twitter:image" content="https://majstr.pro/og/og-default.png" />
 
+    <!-- Structured data: the SITE's name. Google picks the name it shows above a result from WebSite
+         markup (name + alternateName), not from the app or the organisation — so «майстер про» is
+         recognised as this site's own name (GSC 2026-12: position 5,6, no clicks). -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "Majstr",
+      "alternateName": ["Майстер Про", "Майстр", "Majstr.pro"],
+      "url": "https://majstr.pro/",
+      "inLanguage": "uk"
+    }
+    </script>
     <!-- Structured data: tells Google this is a free web app for contractors. -->
     <script type="application/ld+json">
     {

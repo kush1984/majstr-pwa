@@ -766,6 +766,381 @@
           "packageName": "каністра"
         }
       ]
+    },
+    {
+      "id": "concrete-strip",
+      "label": "Стрічка під будинок 8×10 м з однією внутрішньою стіною (44 м), 0,4 × 0,8 м, товарний бетон",
+      "calculator": "CONCRETE",
+      "inputs": {
+        "wastePercent": 10,
+        "concrete": {
+          "foundation": "STRIP",
+          "mix": "READY",
+          "lengthM": 44,
+          "widthM": 0.4,
+          "heightM": 0.8
+        }
+      },
+      "geometry": {
+        "area": null,
+        "volume": 14.08,
+        "blocks": null
+      },
+      "materials": [
+        {
+          "name": "Бетон товарний",
+          "unit": "M3",
+          "quantity": 15,
+          "packages": null,
+          "packageName": null
+        }
+      ]
+    },
+    {
+      "label": "Стрічка під гараж 6×4 м (20 м), 0,3 × 0,6 м, самозаміс",
+      "calculator": "CONCRETE",
+      "inputs": {
+        "wastePercent": 10,
+        "concrete": {
+          "foundation": "STRIP",
+          "mix": "SITE",
+          "lengthM": 20,
+          "widthM": 0.3,
+          "heightM": 0.6
+        }
+      },
+      "geometry": {
+        "area": null,
+        "volume": 3.6,
+        "blocks": null
+      },
+      "materials": [
+        {
+          "name": "Цемент",
+          "unit": "KG",
+          "quantity": 1325,
+          "packages": 53,
+          "packageName": "мішок"
+        },
+        {
+          "name": "Щебінь",
+          "unit": "M3",
+          "quantity": 4,
+          "packages": null,
+          "packageName": null
+        },
+        {
+          "name": "Пісок будівельний",
+          "unit": "M3",
+          "quantity": 2,
+          "packages": null,
+          "packageName": null
+        }
+      ]
+    },
+    {
+      "label": "Плита 8×10 м, 200 мм, товарний бетон",
+      "calculator": "CONCRETE",
+      "inputs": {
+        "wastePercent": 10,
+        "concrete": {
+          "foundation": "SLAB",
+          "mix": "READY",
+          "lengthM": 10,
+          "widthM": 8,
+          "heightM": 0.2
+        }
+      },
+      "geometry": {
+        "area": null,
+        "volume": 16,
+        "blocks": null
+      },
+      "materials": [
+        {
+          "name": "Бетон товарний",
+          "unit": "M3",
+          "quantity": 17,
+          "packages": null,
+          "packageName": null
+        }
+      ]
+    },
+    {
+      "label": "Плита під альтанку 4×4 м, 150 мм, самозаміс",
+      "calculator": "CONCRETE",
+      "inputs": {
+        "wastePercent": 10,
+        "concrete": {
+          "foundation": "SLAB",
+          "mix": "SITE",
+          "lengthM": 4,
+          "widthM": 4,
+          "heightM": 0.15
+        }
+      },
+      "geometry": {
+        "area": null,
+        "volume": 2.4,
+        "blocks": null
+      },
+      "materials": [
+        {
+          "name": "Цемент",
+          "unit": "KG",
+          "quantity": 900,
+          "packages": 36,
+          "packageName": "мішок"
+        },
+        {
+          "name": "Щебінь",
+          "unit": "M3",
+          "quantity": 3,
+          "packages": null,
+          "packageName": null
+        },
+        {
+          "name": "Пісок будівельний",
+          "unit": "M3",
+          "quantity": 2,
+          "packages": null,
+          "packageName": null
+        }
+      ]
+    },
+    {
+      "label": "12 стовпчиків Ø 200 мм на 1,5 м, самозаміс",
+      "calculator": "CONCRETE",
+      "inputs": {
+        "wastePercent": 10,
+        "concrete": {
+          "foundation": "POSTS",
+          "mix": "SITE",
+          "postCount": 12,
+          "postSizeMm": 200,
+          "postSection": "ROUND",
+          "heightM": 1.5
+        }
+      },
+      "geometry": {
+        "area": null,
+        "volume": 0.565,
+        "blocks": null
+      },
+      "materials": [
+        {
+          "name": "Цемент",
+          "unit": "KG",
+          "quantity": 225,
+          "packages": 9,
+          "packageName": "мішок"
+        },
+        {
+          "name": "Щебінь",
+          "unit": "M3",
+          "quantity": 1,
+          "packages": null,
+          "packageName": null
+        },
+        {
+          "name": "Пісок будівельний",
+          "unit": "M3",
+          "quantity": 1,
+          "packages": null,
+          "packageName": null
+        }
+      ]
+    },
+    {
+      "id": "block-house",
+      "label": "Будинок 8×10 м (36 м стін), висота 2,8 м, вікна й двері 20 м², блок 300 мм 600×200, перший ряд на розчин",
+      "calculator": "GAS_BLOCK",
+      "inputs": {
+        "wastePercent": 10,
+        "masonry": {
+          "lengthM": 36,
+          "heightM": 2.8,
+          "openingsArea": 20,
+          "thicknessMm": 300,
+          "blockLengthMm": 600,
+          "blockHeightMm": 200,
+          "firstRow": true
+        }
+      },
+      "geometry": {
+        "area": 80.8,
+        "volume": 24.24,
+        "blocks": 734
+      },
+      "materials": [
+        {
+          "name": "Блок газобетонний (піноблок)",
+          "unit": "M3",
+          "quantity": 27,
+          "packages": null,
+          "packageName": null
+        },
+        {
+          "name": "Цемент",
+          "unit": "KG",
+          "quantity": 75,
+          "packages": 3,
+          "packageName": "мішок"
+        },
+        {
+          "name": "Клей для газобетону",
+          "unit": "KG",
+          "quantity": 675,
+          "packages": 27,
+          "packageName": "мішок"
+        },
+        {
+          "name": "Пісок будівельний",
+          "unit": "M3",
+          "quantity": 1,
+          "packages": null,
+          "packageName": null
+        }
+      ]
+    },
+    {
+      "label": "Той самий будинок блоком 375 мм 625×250",
+      "calculator": "GAS_BLOCK",
+      "inputs": {
+        "wastePercent": 10,
+        "masonry": {
+          "lengthM": 36,
+          "heightM": 2.8,
+          "openingsArea": 20,
+          "thicknessMm": 375,
+          "blockLengthMm": 625,
+          "blockHeightMm": 250,
+          "firstRow": true
+        }
+      },
+      "geometry": {
+        "area": 80.8,
+        "volume": 30.3,
+        "blocks": 564
+      },
+      "materials": [
+        {
+          "name": "Блок газобетонний (піноблок)",
+          "unit": "M3",
+          "quantity": 33,
+          "packages": null,
+          "packageName": null
+        },
+        {
+          "name": "Цемент",
+          "unit": "KG",
+          "quantity": 100,
+          "packages": 4,
+          "packageName": "мішок"
+        },
+        {
+          "name": "Клей для газобетону",
+          "unit": "KG",
+          "quantity": 850,
+          "packages": 34,
+          "packageName": "мішок"
+        },
+        {
+          "name": "Пісок будівельний",
+          "unit": "M3",
+          "quantity": 1,
+          "packages": null,
+          "packageName": null
+        }
+      ]
+    },
+    {
+      "label": "Гараж 6×4 м (20 м стін), висота 2,5 м, ворота 6 м², блок 200 мм 600×200",
+      "calculator": "GAS_BLOCK",
+      "inputs": {
+        "wastePercent": 10,
+        "masonry": {
+          "lengthM": 20,
+          "heightM": 2.5,
+          "openingsArea": 6,
+          "thicknessMm": 200,
+          "blockLengthMm": 600,
+          "blockHeightMm": 200,
+          "firstRow": true
+        }
+      },
+      "geometry": {
+        "area": 44,
+        "volume": 8.8,
+        "blocks": 400
+      },
+      "materials": [
+        {
+          "name": "Блок газобетонний (піноблок)",
+          "unit": "M3",
+          "quantity": 10,
+          "packages": null,
+          "packageName": null
+        },
+        {
+          "name": "Цемент",
+          "unit": "KG",
+          "quantity": 50,
+          "packages": 2,
+          "packageName": "мішок"
+        },
+        {
+          "name": "Клей для газобетону",
+          "unit": "KG",
+          "quantity": 250,
+          "packages": 10,
+          "packageName": "мішок"
+        },
+        {
+          "name": "Пісок будівельний",
+          "unit": "M3",
+          "quantity": 1,
+          "packages": null,
+          "packageName": null
+        }
+      ]
+    },
+    {
+      "label": "Перегородки в квартирі: 14 м × 2,7 м, двері 3,2 м², блок 100 мм 600×200",
+      "calculator": "GAS_BLOCK",
+      "inputs": {
+        "wastePercent": 10,
+        "masonry": {
+          "lengthM": 14,
+          "heightM": 2.7,
+          "openingsArea": 3.2,
+          "thicknessMm": 100,
+          "blockLengthMm": 600,
+          "blockHeightMm": 200,
+          "firstRow": false
+        }
+      },
+      "geometry": {
+        "area": 34.6,
+        "volume": 3.46,
+        "blocks": 318
+      },
+      "materials": [
+        {
+          "name": "Блок газобетонний (піноблок)",
+          "unit": "M3",
+          "quantity": 4,
+          "packages": null,
+          "packageName": null
+        },
+        {
+          "name": "Клей для газобетону",
+          "unit": "KG",
+          "quantity": 100,
+          "packages": 4,
+          "packageName": "мішок"
+        }
+      ]
     }
   ]
 }

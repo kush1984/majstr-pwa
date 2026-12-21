@@ -436,12 +436,14 @@
     "inputs": "object"
   },
   "PublicMaterialCalcRequest.Inputs": {
-    "area": "number",
+    "area": "number?",
     "boxArea": "number?",
+    "concrete": "object?",
     "format": "string?",
     "jointMm": "number?",
     "layers": "number?",
     "layout": "string?",
+    "masonry": "object?",
     "method": "string?",
     "ownNorm": "number?",
     "perimeter": "number?",
@@ -452,6 +454,25 @@
     "withFilm": "boolean?",
     "withMesh": "boolean?",
     "work": "string?"
+  },
+  "PublicMaterialCalcRequest.Inputs.Concrete": {
+    "foundation": "string",
+    "heightM": "number?",
+    "lengthM": "number?",
+    "mix": "string?",
+    "postCount": "number?",
+    "postSection": "string?",
+    "postSizeMm": "number?",
+    "widthM": "number?"
+  },
+  "PublicMaterialCalcRequest.Inputs.Masonry": {
+    "blockHeightMm": "number",
+    "blockLengthMm": "number",
+    "firstRow": "boolean?",
+    "heightM": "number",
+    "lengthM": "number",
+    "openingsArea": "number?",
+    "thicknessMm": "number"
   },
   "PushSubscribeRequest": {
     "auth": "string",

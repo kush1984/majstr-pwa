@@ -57,6 +57,8 @@ describe('public/sitemap.xml', () => {
       'https://majstr.pro/kalkulyator-gipsokartonu',
       'https://majstr.pro/kalkulyator-shtukaturky',
       'https://majstr.pro/kalkulyator-styazhky',
+      'https://majstr.pro/kalkulyator-betonu',
+      'https://majstr.pro/kalkulyator-gazobloku',
       'https://majstr.pro/kalkulyator-ploshchi-stin',
       'https://majstr.pro/zrazok-koshtorysu',
       'https://majstr.pro/zrazok-akta',
@@ -67,6 +69,8 @@ describe('public/sitemap.xml', () => {
     expect(read('kalkulyator-shtukaturky.html')).toContain('<link rel="canonical" href="https://majstr.pro/kalkulyator-shtukaturky" />');
     expect(read('kalkulyator-styazhky.html')).toContain('<link rel="canonical" href="https://majstr.pro/kalkulyator-styazhky" />');
     expect(read('kalkulyator-ploshchi-stin.html')).toContain('<link rel="canonical" href="https://majstr.pro/kalkulyator-ploshchi-stin" />');
+    expect(read('kalkulyator-betonu.html')).toContain('<link rel="canonical" href="https://majstr.pro/kalkulyator-betonu" />');
+    expect(read('kalkulyator-gazobloku.html')).toContain('<link rel="canonical" href="https://majstr.pro/kalkulyator-gazobloku" />');
     expect(read('kalkulyator-shtukaturky.html')).toContain('href="https://majstr.pro/kalkulyator-shtukaturky"');
     expect(read('kalkulyator-styazhky.html')).toContain('href="https://majstr.pro/kalkulyator-styazhky"');
   });

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { CARRY_TTL_MS, carryTrade, clearCarry, readCarry, saveCarry } from './calcCarry.ts';
+import { CARRY_TTL_MS, carryTrade, clearCarry, readCarry, saveCarry, type PublicCalculator } from './calcCarry.ts';
 
 beforeEach(() => localStorage.clear());
 
@@ -32,13 +32,15 @@ describe('calcCarry — the calculation through sign-up', () => {
   });
 
   it('ticks the trade whose catalog holds the main position', () => {
-    const at = (calculator: 'TILE' | 'DRYWALL' | 'PLASTER' | 'SCREED', inputs: Record<string, unknown> = {}) =>
+    const at = (calculator: PublicCalculator, inputs: Record<string, unknown> = {}) =>
       carryTrade({ calculator, inputs, savedAt: 0, objectId: 'x' });
     expect(at('TILE')).toBe('TILING');
     expect(at('DRYWALL')).toBe('DRYWALL');
     expect(at('SCREED')).toBe('FLOORING');
     expect(at('PLASTER', { plaster: 'GYPSUM' })).toBe('PAINTER');
     expect(at('PLASTER', { plaster: 'CEMENT_LIME' })).toBe('TILING');
+    expect(at('CONCRETE')).toBe('BUILDER');
+    expect(at('GAS_BLOCK')).toBe('BUILDER');
     expect(carryTrade(null)).toBeNull();
   });
 });

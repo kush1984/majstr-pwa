@@ -47,6 +47,8 @@ export default defineConfig({
         'kalkulyator-gipsokartonu': path.resolve(__dirname, 'kalkulyator-gipsokartonu.html'),
         'kalkulyator-shtukaturky': path.resolve(__dirname, 'kalkulyator-shtukaturky.html'),
         'kalkulyator-styazhky': path.resolve(__dirname, 'kalkulyator-styazhky.html'),
+        'kalkulyator-betonu': path.resolve(__dirname, 'kalkulyator-betonu.html'),
+        'kalkulyator-gazobloku': path.resolve(__dirname, 'kalkulyator-gazobloku.html'),
         'kalkulyator-ploshchi-stin': path.resolve(__dirname, 'kalkulyator-ploshchi-stin.html'),
         'zrazok-koshtorysu': path.resolve(__dirname, 'zrazok-koshtorysu.html'),
         'zrazok-akta': path.resolve(__dirname, 'zrazok-akta.html'),

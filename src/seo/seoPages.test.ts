@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
-import { seoCalcTables, materialText, exampleText, profileText, areaFigures, escapeHtml } from '../../scripts/seo-pages-plugin.ts';
+import { seoCalcTables, materialText, exampleText, profileText, areaFigures, escapeHtml, geometryItems } from '../../scripts/seo-pages-plugin.ts';
 import { LAYOUT_CASES, layoutCase, layoutCaseById, layoutCaseText, layoutTableHtml } from './tileLayoutCases.ts';
 import { PLAN_SHAPES, WALL_AREA_CASES, wallArea } from './wallArea.ts';
 import { SHAPES } from '@/lib/shapes.ts';
@@ -18,12 +18,19 @@ const PAGES = [
   { file: 'kalkulyator-gipsokartonu.html', kind: 'DRYWALL', h1: 'Калькулятор гіпсокартону — розрахунок профілю, листів і саморізів', url: 'https://majstr.pro/kalkulyator-gipsokartonu' },
   { file: 'kalkulyator-shtukaturky.html', kind: 'PLASTER', h1: 'Калькулятор штукатурки — скільки мішків купити на стіни', url: 'https://majstr.pro/kalkulyator-shtukaturky' },
   { file: 'kalkulyator-styazhky.html', kind: 'SCREED', h1: 'Калькулятор стяжки та наливної підлоги — скільки мішків суміші купити', url: 'https://majstr.pro/kalkulyator-styazhky' },
+  { file: 'kalkulyator-betonu.html', kind: 'CONCRETE', h1: 'Калькулятор бетону — скільки кубів на фундамент: стрічка, плита, стовпчики', url: 'https://majstr.pro/kalkulyator-betonu' },
+  { file: 'kalkulyator-gazobloku.html', kind: 'GAS_BLOCK', h1: 'Калькулятор газоблоку — скільки блоків, кубів і клею на стіни', url: 'https://majstr.pro/kalkulyator-gazobloku' },
 ] as const;
 /** The wall-area page asks no server and prints no snapshot — geometry only, from src/seo/wallArea.ts. */
 const WALL_AREA_PAGE = { file: 'kalkulyator-ploshchi-stin.html', h1: 'Калькулятор площі стін за розмірами кімнати — з вікнами й дверима', url: 'https://majstr.pro/kalkulyator-ploshchi-stin' };
 const ALL_PAGES = [...PAGES, WALL_AREA_PAGE];
 
 const snapshot = JSON.parse(read('src/seo/calc-snapshot.json')) as CalcSnapshot;
+
+interface FaqBlock {
+  '@type': string;
+  mainEntity?: { name: string; acceptedAnswer: { text: string } }[];
+}
 
 /** The page as the build emits it: the snapshot table printed in. */
 function built(file: string): string {
@@ -46,10 +53,17 @@ describe.each(ALL_PAGES)('$file', (page) => {
     expect(read(page.file)).toMatch(/<a href="\/register" class="seo-cta-button" data-track="calc:final">/);
   });
 
-  it('describes itself as a WebPage with breadcrumbs, and claims no FAQ it does not show', () => {
-    const blocks = [...read(page.file).matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
-      .map((m) => JSON.parse(m[1]) as { '@type': string });
-    expect(blocks.map((b) => b['@type'])).toEqual(['WebPage', 'BreadcrumbList']);
+  it('describes itself as a WebPage with breadcrumbs, and claims no FAQ it does not show — word for word', () => {
+    const html = read(page.file);
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+      .map((m) => JSON.parse(m[1]) as FaqBlock);
+    const faq = /<div class="seo-faq">([\s\S]*?)<\/div>/.exec(html)?.[1];
+    expect(blocks.map((b) => b['@type'])).toEqual(
+      faq ? ['WebPage', 'BreadcrumbList', 'FAQPage'] : ['WebPage', 'BreadcrumbList']);
+    if (!faq) return;
+    const shown = [...faq.matchAll(/<h3>([\s\S]*?)<\/h3>\s*<p>([\s\S]*?)<\/p>/g)].map((m) => [m[1], m[2]]);
+    const claimed = (blocks[2].mainEntity ?? []).map((q) => [q.name, q.acceptedAnswer.text]);
+    expect(claimed).toEqual(shown);
   });
 
   it('has its own 1200 × 630 link preview', () => {
@@ -76,6 +90,7 @@ describe.each(PAGES)('$file', (page) => {
     expect(rows.length).toBeGreaterThanOrEqual(4);
     for (const row of rows) {
       expect(html).toContain(row.label);
+      for (const g of geometryItems(row)) expect(html).toContain(escapeHtml(g.value));
       for (const m of row.materials) expect(html).toContain(materialText(m));
     }
     expect(html).not.toContain('<!--SEO_TABLE:');
@@ -332,3 +347,28 @@ describe('kalkulyator-gipsokartonu — розрахунок профілю', () 
   });
 });
 
+describe('kalkulyator-betonu.html and kalkulyator-gazobloku.html', () => {
+  it('say plainly what they do not count, under the result and in the text (owner, 2026-12-21)', () => {
+    expect(read('src/seo/calcPage.ts')).toContain('Арматура — за проєктом фундаменту, цей калькулятор її не рахує.');
+    expect(read('src/seo/calcPage.ts')).toContain('Армування кладки — за проєктом або інструкцією виробника блоків; тут не рахується.');
+    expect(read('kalkulyator-betonu.html')).toContain('<b>Чого калькулятор не рахує</b>: <b>арматуру</b>');
+    expect(read('kalkulyator-gazobloku.html')).toContain('<b>Чого калькулятор не рахує</b>: <b>армування кладки</b>');
+  });
+
+  it('open with a case from the snapshot — the m³ of a strip, the blocks of a house', () => {
+    const strip = snapshot.rows.find((r) => r.id === 'concrete-strip');
+    const house = snapshot.rows.find((r) => r.id === 'block-house');
+    if (!strip || !house) throw new Error('calc-snapshot.json lacks «concrete-strip» or «block-house»');
+    expect(built('kalkulyator-betonu.html')).toContain(exampleText(strip));
+    expect(built('kalkulyator-gazobloku.html')).toContain(exampleText(house));
+    expect(house.geometry?.blocks).toBeGreaterThan(0);
+  });
+
+  it('offer the block thicknesses and sizes that are sold, and «інша» beside each', () => {
+    const html = read('kalkulyator-gazobloku.html');
+    for (const mm of [75, 100, 150, 200, 250, 300, 375, 400]) expect(html).toContain(`<option value="${mm}"`);
+    for (const size of ['600x200', '625x200', '600x250', '625x250']) expect(html).toContain(`<option value="${size}"`);
+    expect(html).toContain('<option value="OTHER">Інша</option>');
+    expect(html).toContain('<option value="OTHER">Інший</option>');
+  });
+});

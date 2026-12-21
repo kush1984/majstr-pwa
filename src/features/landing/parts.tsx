@@ -574,6 +574,8 @@ export function LandingFooter() {
             <li><a href="/kalkulyator-gipsokartonu" className={link}>{t('landing.footerCalcDrywall')}</a></li>
             <li><a href="/kalkulyator-shtukaturky" className={link}>{t('landing.footerCalcPlaster')}</a></li>
             <li><a href="/kalkulyator-styazhky" className={link}>{t('landing.footerCalcScreed')}</a></li>
+            <li><a href="/kalkulyator-betonu" className={link}>{t('landing.footerCalcConcrete')}</a></li>
+            <li><a href="/kalkulyator-gazobloku" className={link}>{t('landing.footerCalcGasBlock')}</a></li>
             <li><a href="/kalkulyator-ploshchi-stin" className={link}>{t('landing.footerCalcWallArea')}</a></li>
           </ul>
         </nav>

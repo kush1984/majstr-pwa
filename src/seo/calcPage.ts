@@ -11,7 +11,8 @@ import { installStickyCta } from './stickyCta.ts';
 import { LAYOUT_ALLOWANCE, layoutSummary, type LayoutSummary } from './layoutBridge.ts';
 
 /**
- * The static calculator pages (kalkulyator-plytky / -gipsokartonu / -shtukaturky / -styazhky .html):
+ * The static calculator pages (kalkulyator-plytky / -gipsokartonu / -shtukaturky / -styazhky / -betonu /
+ * -gazobloku .html):
  * the form is already in the HTML for bots and humans alike; this only reads it, asks
  * `POST /api/public/materials/calc` — the app's own arithmetic — and prints the answer with the
  * same explanation the app's «Показати розрахунок» gives. No framework, no analytics SDK: the page
@@ -47,6 +48,8 @@ interface CalcResponse {
   materials: MaterialLine[];
   wastePercent: number | null;
   missing: string[];
+  /** The concrete and block pages: what the sizes came to, and the blocks in pieces. */
+  geometry?: { area: number | null; volume: number | null; blocks: number | null } | null;
 }
 
 const UNIT: Record<string, string> = {
@@ -61,7 +64,10 @@ const number = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 });
 const form = document.querySelector<HTMLFormElement>('#calc');
 const result = document.querySelector<HTMLElement>('#result');
 const errorBox = form?.querySelector<HTMLElement>('.seo-error') ?? null;
-const calculator = document.body.dataset.calculator as 'TILE' | 'DRYWALL' | 'PLASTER' | 'SCREED' | undefined;
+const calculator = document.body.dataset.calculator as
+  'TILE' | 'DRYWALL' | 'PLASTER' | 'SCREED' | 'CONCRETE' | 'GAS_BLOCK' | undefined;
+/** The concrete and block pages ask sizes, not an area, and send them inside `concrete` / `masonry`. */
+const bySizes = calculator === 'CONCRETE' || calculator === 'GAS_BLOCK';
 /** Plaster and screed norms are per mm of layer, as the bag prints them; the tile adhesive's is per m². */
 const perMm = calculator === 'PLASTER' || calculator === 'SCREED';
 const OWN_NORM_UNIT = perMm ? 'кг/м² на 1 мм' : 'кг/м²';
@@ -121,7 +127,9 @@ function syncDrywallFields(): void {
 function syncShownFields(): void {
   document.querySelectorAll<HTMLElement>('[data-show]').forEach((el) => {
     const [name, values = ''] = (el.dataset.show ?? '').split(':');
-    const value = checked(name);
+    // A radio's pick, or a list's (the block page's «Інший» thickness and block size).
+    const list = form?.elements.namedItem(name);
+    const value = list instanceof HTMLSelectElement ? list.value : checked(name);
     el.hidden = value == null || !values.split(' ').includes(value);
   });
 }
@@ -198,9 +206,88 @@ function showError(message: string): void {
   errorBox.hidden = false;
 }
 
+/** A size the page cannot count without: its figure, or null after saying what to type. */
+function need(name: string, message: string): number | null {
+  const v = figure(name);
+  if (v == null || Number.isNaN(v)) {
+    showError(message);
+    return null;
+  }
+  return v;
+}
+
+/** A pick from a list with «Інший» beside it: the listed figure, or the one typed in `<name>Other`. */
+function picked(name: string, message: string): number | null {
+  const value = (form?.elements.namedItem(name) as HTMLSelectElement | null)?.value ?? '';
+  return value === 'OTHER' ? need(`${name}Other`, message) : Number(value);
+}
+
+function concreteInputs(): Record<string, unknown> | null {
+  const foundation = checked('foundation') ?? 'STRIP';
+  const concrete: Record<string, unknown> = { foundation, mix: checked('mix') ?? 'READY' };
+  if (foundation === 'POSTS') {
+    const count = need('postCount', 'Скільки стовпчиків — ціле число, наприклад 12.');
+    if (count == null) return null;
+    if (!Number.isInteger(count)) {
+      showError('Скільки стовпчиків — ціле число, наприклад 12.');
+      return null;
+    }
+    const size = need('postSizeMm', 'Діаметр або сторона стовпчика — у міліметрах, наприклад 200.');
+    if (size == null) return null;
+    const depth = need('heightM', 'Глибина стовпчика — у метрах, наприклад 1,5.');
+    if (depth == null) return null;
+    Object.assign(concrete, { postCount: count, postSizeMm: size, heightM: depth, postSection: checked('postSection') ?? 'ROUND' });
+  } else {
+    const strip = foundation === 'STRIP';
+    const length = need('lengthM', strip ? 'Довжина стрічки — у метрах, наприклад 30.' : 'Довжина плити — у метрах, наприклад 6.');
+    if (length == null) return null;
+    const width = need('widthM', strip ? 'Ширина стрічки — у метрах, наприклад 0,4.' : 'Ширина плити — у метрах, наприклад 4.');
+    if (width == null) return null;
+    const height = need('heightM', strip ? 'Висота стрічки — у метрах, наприклад 0,8.' : 'Товщина плити — у метрах, наприклад 0,2.');
+    if (height == null) return null;
+    Object.assign(concrete, { lengthM: length, widthM: width, heightM: height });
+  }
+  return { wastePercent: allowance(), concrete };
+}
+
+function blockInputs(): Record<string, unknown> | null {
+  const length = need('lengthM', 'Довжина стін — у метрах, наприклад 36.');
+  if (length == null) return null;
+  const height = need('heightM', 'Висота стін — у метрах, наприклад 2,8.');
+  if (height == null) return null;
+  const openings = figure('openingsArea');
+  if (openings != null && Number.isNaN(openings)) {
+    showError('Площа вікон і дверей — число в м², наприклад 8. Або залиште поле порожнім.');
+    return null;
+  }
+  const thickness = picked('thicknessMm', 'Товщина блока — у міліметрах, наприклад 300.');
+  if (thickness == null) return null;
+  const size = (form?.elements.namedItem('blockSize') as HTMLSelectElement | null)?.value ?? '600x200';
+  let blockLengthMm: number | null;
+  let blockHeightMm: number | null;
+  if (size === 'OTHER') {
+    blockLengthMm = need('blockLengthMm', 'Довжина блока — у міліметрах, наприклад 600.');
+    if (blockLengthMm == null) return null;
+    blockHeightMm = need('blockHeightMm', 'Висота блока — у міліметрах, наприклад 200.');
+    if (blockHeightMm == null) return null;
+  } else {
+    const [l, h] = size.split('x');
+    blockLengthMm = Number(l);
+    blockHeightMm = Number(h);
+  }
+  const masonry: Record<string, unknown> = {
+    lengthM: length, heightM: height, thicknessMm: thickness, blockLengthMm, blockHeightMm,
+    firstRow: form?.querySelector<HTMLInputElement>('input[name="firstRow"]')?.checked ?? false,
+  };
+  if (openings != null) masonry.openingsArea = openings;
+  return { wastePercent: allowance(), masonry };
+}
+
 function inputs(): Record<string, unknown> | null {
   if (!form) return null;
   lastLayout = null;
+  if (calculator === 'CONCRETE') return concreteInputs();
+  if (calculator === 'GAS_BLOCK') return blockInputs();
   let area = figure('area');
   if (byLayout()) {
     // The layout counts the tile; the server counts what goes under it on the m² the layout covers.
@@ -296,7 +383,9 @@ function explanation(m: MaterialLine): HTMLElement {
   const how = document.createElement('details');
   how.append(text('summary', 'Показати розрахунок'));
   for (const s of m.sources) how.append(text('p', sourceText(s, m)));
-  how.append(text('p', `Разом ${number.format(m.baseQuantity)} ${unit(m.unit)} + запас ${number.format(m.wastePercent)} %, округлено вгору до цілих упаковок.`));
+  // Sold without a package (ready-mix, blocks, sand) it is rounded up to a whole unit — say which.
+  const rounding = m.packageSize == null ? `до цілих ${unit(m.unit)}` : 'до цілих упаковок';
+  how.append(text('p', `Разом ${number.format(m.baseQuantity)} ${unit(m.unit)} + запас ${number.format(m.wastePercent)} %, округлено вгору ${rounding}.`));
   return how;
 }
 
@@ -421,10 +510,50 @@ function layoutTileBlock(m: MaterialLine, layout: LayoutSummary): HTMLElement {
   return block;
 }
 
+/** The block the visitor picked, as he picked it — «600×200×300 мм». */
+function blockLabel(): string {
+  const masonry = lastInputs?.masonry as Record<string, number> | undefined;
+  if (!masonry) return '';
+  return `${masonry.blockLengthMm}×${masonry.blockHeightMm}×${masonry.thicknessMm} мм`;
+}
+
+/**
+ * What the sizes came to, before what to buy: the concrete's m³, or the walls' m² and m³ and the blocks in
+ * pieces (from the norm's m³ with the allowance — the m³ line below is rounded up to a whole one for buying).
+ * Under it, what this page does not count, said plainly (owner, 2026-12-21).
+ */
+function geometryBlock(res: CalcResponse): HTMLElement | null {
+  const g = res.geometry;
+  if (!g) return null;
+  const block = document.createElement('div');
+  block.className = 'seo-tile';
+  const facts = document.createElement('dl');
+  const fact = (label: string, value: string) => facts.append(text('dt', label), text('dd', value));
+  if (calculator === 'CONCRETE') {
+    block.append(text('h3', 'Бетон'));
+    if (g.volume != null) fact('Обʼєм за розмірами', `${number.format(g.volume)} м³`);
+  } else {
+    block.append(text('h3', 'Кладка'));
+    if (g.area != null) fact('Площа стін без прорізів', `${number.format(g.area)} м²`);
+    if (g.volume != null) fact('Обʼєм кладки', `${number.format(g.volume)} м³`);
+    const blockLine = res.materials.find((m) => m.name.startsWith('Блок'));
+    if (g.blocks != null) {
+      fact(`Блоків ${blockLabel()}`, `${g.blocks} шт${blockLine ? ` (з запасом ${number.format(blockLine.wastePercent)} %)` : ''}`);
+    }
+  }
+  block.append(facts);
+  block.append(text('p', calculator === 'CONCRETE'
+    ? 'Арматура — за проєктом фундаменту, цей калькулятор її не рахує.'
+    : 'Армування кладки — за проєктом або інструкцією виробника блоків; тут не рахується.', 'seo-small'));
+  return block;
+}
+
 function render(res: CalcResponse, scroll = true): void {
   if (!result) return;
   result.replaceChildren();
   result.append(text('h2', 'Що купити'));
+  const sizes = geometryBlock(res);
+  if (sizes) result.append(sizes);
   if (res.materials.length === 0) {
     result.append(text('p', 'Для цього варіанта ми не знаємо норм — порахуйте в застосунку за позиціями кошторису.'));
   }
@@ -546,11 +675,32 @@ function prefillFromUrl(search: string): void {
     const box = form.querySelector<HTMLInputElement>(`input[name="${name}"]`);
     if (box && !box.checked) box.click();
   }
-  if (shared.go && shared.numbers.area) {
+  if (calculator === 'GAS_BLOCK') pickListed(shared.numbers);
+  if (shared.go && (bySizes ? Object.keys(shared.numbers).length > 0 : shared.numbers.area)) {
     syncDrywallFields();
     syncShownFields();
     form.requestSubmit();
   }
+}
+
+/**
+ * A shared block calculation names its thickness and block size as figures; the form offers them as lists.
+ * A listed one is picked; any other goes into «Інший» with its figure typed in.
+ */
+function pickListed(numbers: Partial<Record<string, number>>): void {
+  const thickness = form?.elements.namedItem('thicknessMm');
+  if (thickness instanceof HTMLSelectElement && numbers.thicknessMm != null) {
+    const listed = [...thickness.options].some((o) => o.value === String(numbers.thicknessMm));
+    thickness.value = listed ? String(numbers.thicknessMm) : 'OTHER';
+    const other = form?.elements.namedItem('thicknessMmOther');
+    if (!listed && other instanceof HTMLInputElement) other.value = String(numbers.thicknessMm).replace('.', ',');
+  }
+  const size = form?.elements.namedItem('blockSize');
+  if (size instanceof HTMLSelectElement && numbers.blockLengthMm != null && numbers.blockHeightMm != null) {
+    const value = `${numbers.blockLengthMm}x${numbers.blockHeightMm}`;
+    size.value = [...size.options].some((o) => o.value === value) ? value : 'OTHER';
+  }
+  syncShownFields();
 }
 
 /** «По розкладці на стінах» — from a link on the page (`#layout-section`), as if the visitor ticked it. */

@@ -5,12 +5,25 @@
  * the public endpoint, so the figures are always today's, never a copy frozen into the link.
  */
 
-/** The inputs a link may carry — exactly the API's own field names, numbers and enum words only. */
-const NUMBERS = ['area', 'wastePercent', 'jointMm', 'boxArea', 'ownNorm', 'perimeter', 'layers', 'thicknessMm'] as const;
-const WORDS = ['format', 'layout', 'work', 'plaster', 'method', 'screed'] as const;
-const FLAGS = ['withMesh', 'withFilm'] as const;
+/**
+ * The inputs a link may carry — exactly the API's own field names, numbers and enum words only. The concrete
+ * and block pages send their sizes inside `concrete` / `masonry`; a link spells them flat, as the form names
+ * its fields (one page never has both, and `thicknessMm` is the plaster's or the block's — never both).
+ */
+const NUMBERS = [
+  'area', 'wastePercent', 'jointMm', 'boxArea', 'ownNorm', 'perimeter', 'layers', 'thicknessMm',
+  'lengthM', 'widthM', 'heightM', 'postCount', 'postSizeMm', 'openingsArea', 'blockLengthMm', 'blockHeightMm',
+] as const;
+const WORDS = ['format', 'layout', 'work', 'plaster', 'method', 'screed', 'foundation', 'mix', 'postSection'] as const;
+const FLAGS = ['withMesh', 'withFilm', 'firstRow'] as const;
+const NESTED = ['concrete', 'masonry'] as const;
 
-export function shareUrl(origin: string, pathname: string, inputs: Record<string, unknown>): string {
+export function shareUrl(origin: string, pathname: string, sent: Record<string, unknown>): string {
+  const inputs: Record<string, unknown> = { ...sent };
+  for (const name of NESTED) {
+    const nested = sent[name];
+    if (nested && typeof nested === 'object') Object.assign(inputs, nested);
+  }
   const params = new URLSearchParams();
   for (const name of NUMBERS) {
     const v = inputs[name];

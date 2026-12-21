@@ -47,6 +47,8 @@ const NAVIGATION_DENYLIST = [
   /^\/kalkulyator-gipsokartonu/,
   /^\/kalkulyator-shtukaturky/,
   /^\/kalkulyator-styazhky/,
+  /^\/kalkulyator-betonu/,
+  /^\/kalkulyator-gazobloku/,
   /^\/kalkulyator-ploshchi-stin/,
   /^\/zrazok-koshtorysu/,
   /^\/zrazok-akta/,

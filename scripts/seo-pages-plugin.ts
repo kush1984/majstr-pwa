@@ -1,7 +1,7 @@
 // Prints the calculator pages' typical-case tables into the HTML at build (and dev) time, from
 // src/seo/calc-snapshot.json — so a bot without JavaScript reads every figure, and no figure is
 // ever typed by hand. A page marks the spot with <!--SEO_TABLE:<CALCULATOR>--> (TILE, DRYWALL,
-// PLASTER, SCREED), and quotes one case in its prose with <!--SEO_EXAMPLE:<id>--> (or only its profile lines,
+// PLASTER, SCREED, CONCRETE, GAS_BLOCK), and quotes one case in its prose with <!--SEO_EXAMPLE:<id>--> (or only its profile lines,
 // <!--SEO_PROFILE:<id>-->, for the drywall page's «Розрахунок профілю»). The wall-area page
 // asks no server, so its table comes straight from src/seo/wallArea.ts: <!--SEO_AREA_TABLE--> and
 // <!--SEO_AREA_EXAMPLE:<id>-->. The sample-document pages print theirs from src/seo/sampleEstimate.ts and
@@ -43,10 +43,27 @@ export function materialText(m: SnapshotMaterial): string {
   return `${pack}: ${m.packages} (${amount})`;
 }
 
+/**
+ * The concrete and block rows open with what the sizes came to: the concrete's m³ by the sizes, or the blocks
+ * in pieces of the case's block — both from the server's answer, stored in the snapshot.
+ */
+export function geometryItems(r: SnapshotRow): { name: string; value: string }[] {
+  const g = r.geometry;
+  if (!g) return [];
+  if (r.calculator === 'CONCRETE' && g.volume != null) {
+    return [{ name: 'Бетону за розмірами', value: `${number.format(g.volume)} м³` }];
+  }
+  const m = r.inputs.masonry;
+  if (r.calculator === 'GAS_BLOCK' && g.blocks != null && m && typeof m === 'object') {
+    return [{ name: `Блоків ${m.blockLengthMm}×${m.blockHeightMm}×${m.thicknessMm} мм`, value: `${g.blocks} шт` }];
+  }
+  return [];
+}
+
 export function tableHtml(rows: SnapshotRow[]): string {
   const body = rows.map((r) => {
-    const items = r.materials
-      .map((m) => `<li><span>${escapeHtml(m.name)}</span> — <b>${escapeHtml(materialText(m))}</b></li>`)
+    const items = [...geometryItems(r), ...r.materials.map((m) => ({ name: m.name, value: materialText(m) }))]
+      .map((i) => `<li><span>${escapeHtml(i.name)}</span> — <b>${escapeHtml(i.value)}</b></li>`)
       .join('');
     return `<tr><th scope="row">${escapeHtml(r.label)}</th><td><ul>${items}</ul></td></tr>`;
   }).join('');
@@ -55,7 +72,8 @@ export function tableHtml(rows: SnapshotRow[]): string {
 
 /** «Плитка 300×600 мм — плиток: 106 (19,08 м²); Клей … — мішків: 6 (150 кг)» — a case's answer as a sentence. */
 export function exampleText(row: SnapshotRow): string {
-  return row.materials.map((m) => `${escapeHtml(m.name)} — ${escapeHtml(materialText(m))}`).join('; ');
+  return [...geometryItems(row), ...row.materials.map((m) => ({ name: m.name, value: materialText(m) }))]
+    .map((i) => `${escapeHtml(i.name)} — ${escapeHtml(i.value)}`).join('; ');
 }
 
 /** «стеля 18 м², периметр 17 м: профіль CD 60×27 — 58 м.п., профіль UD 27×28 — 20 м.п.» — only the PROFILE lines of a
@@ -184,7 +202,7 @@ export function seoCalcTables(root: string): Plugin {
           readFileSync(path.join(root, 'src', 'seo', 'calc-snapshot.json'), 'utf8'),
         ) as CalcSnapshot;
         return html
-          .replace(/<!--SEO_TABLE:(TILE|DRYWALL|PLASTER|SCREED)-->/g, (_, kind: string) =>
+          .replace(/<!--SEO_TABLE:(TILE|DRYWALL|PLASTER|SCREED|CONCRETE|GAS_BLOCK)-->/g, (_, kind: string) =>
             tableHtml(snapshot.rows.filter((r) => r.calculator === kind)))
           .replace(/<!--SEO_EXAMPLE:([a-z0-9-]+)-->/g, (_, id: string) => {
             const row = snapshot.rows.find((r) => r.id === id);

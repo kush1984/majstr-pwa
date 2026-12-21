@@ -31,6 +31,18 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://majstr.pro/kalkulyator-betonu</loc>
+    <lastmod>2026-12-21</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://majstr.pro/kalkulyator-gazobloku</loc>
+    <lastmod>2026-12-21</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://majstr.pro/kalkulyator-ploshchi-stin</loc>
     <lastmod>2026-11-26</lastmod>
     <changefreq>monthly</changefreq>

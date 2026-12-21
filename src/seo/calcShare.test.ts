@@ -28,4 +28,23 @@ describe('«Надіслати розрахунок» — a link that reopens th
     expect(back.words).toEqual({ work: 'CEILING' });
     expect(back.go).toBe(false);
   });
+
+  it('spells the nested sizes of the block and concrete pages flat, as their forms name the fields', () => {
+    const url = shareUrl('https://majstr.pro', '/kalkulyator-gazobloku', {
+      wastePercent: 10,
+      masonry: { lengthM: 36, heightM: 2.8, openingsArea: 20, thicknessMm: 375, blockLengthMm: 625, blockHeightMm: 250, firstRow: true },
+    });
+    const back = sharedCalc(new URL(url).search);
+    expect(back.numbers).toEqual({
+      wastePercent: 10, lengthM: 36, heightM: 2.8, openingsArea: 20, thicknessMm: 375, blockLengthMm: 625, blockHeightMm: 250,
+    });
+    expect(back.flags).toEqual({ firstRow: true });
+    expect(url).not.toContain('masonry');
+
+    const concrete = sharedCalc(new URL(shareUrl('https://majstr.pro', '/kalkulyator-betonu', {
+      concrete: { foundation: 'POSTS', mix: 'SITE', postCount: 12, postSizeMm: 200, postSection: 'ROUND', heightM: 1.5 },
+    })).search);
+    expect(concrete.words).toEqual({ foundation: 'POSTS', mix: 'SITE', postSection: 'ROUND' });
+    expect(concrete.numbers).toEqual({ postCount: 12, postSizeMm: 200, heightM: 1.5 });
+  });
 });

@@ -7,7 +7,7 @@ import type { Trade } from '@/api/types.ts';
  * browser only — nothing reaches the server before sign-up — for 24 hours, erased once used, and it
  * survives the Google sign-in (same origin, localStorage).
  */
-export type PublicCalculator = 'TILE' | 'DRYWALL' | 'PLASTER' | 'SCREED';
+export type PublicCalculator = 'TILE' | 'DRYWALL' | 'PLASTER' | 'SCREED' | 'CONCRETE' | 'GAS_BLOCK';
 
 export interface CalcCarry {
   calculator: PublicCalculator;
@@ -65,5 +65,7 @@ export function carryTrade(carry: CalcCarry | null): Trade | null {
     case 'DRYWALL': return 'DRYWALL';
     case 'SCREED': return 'FLOORING';
     case 'PLASTER': return carry.inputs.plaster === 'CEMENT_LIME' ? 'TILING' : 'PAINTER';
+    case 'CONCRETE':
+    case 'GAS_BLOCK': return 'BUILDER';
   }
 }
