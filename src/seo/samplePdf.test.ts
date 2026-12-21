@@ -54,7 +54,9 @@ describe('the sample PDFs say what the pages say', () => {
       const top = html.indexOf('class="seo-cta-top" data-cta');
       expect(top, file).toBeGreaterThan(lede);
       expect(top, file).toBeLessThan(html.indexOf('class="seo-doc"'));
-      expect(html).toContain(`<a href="${url}" download class="seo-pdf-button" data-track="pdf">⬇ Завантажити зразок (PDF)</a>`);
+      // The act page names its filled sample «Заповнений зразок» beside the blank (iteration-seo-gsc-2026-12).
+      const label = file === 'zrazok-akta.html' ? '⬇ Заповнений зразок (PDF)' : '⬇ Завантажити зразок (PDF)';
+      expect(html).toContain(`<a href="${url}" download class="seo-pdf-button" data-track="pdf">${label}</a>`);
       expect(html).toContain('<a href="/register" class="seo-cta-button" data-track="cta:top">Скласти свій онлайн →</a>');
     }
   });

@@ -38,6 +38,7 @@
   },
   "oneOffObject": {
     "unlockCta": "Unlock",
+    "liftCta": "Lift the limit",
     "unlocked": "Project unlocked — it is yours for good",
     "unlockedTitle": "Project unlocked!",
     "unlockedBody": "Change it as usual — it stays with you for good, no subscription.",
@@ -60,6 +61,7 @@
   "limits": {
     "objectsHint": "Free plan — {{max}} objects total ever (you've created {{used}}). One more — one-off, no subscription, or unlimited on PRO.",
     "estimatesHint": "FREE — {{max}} estimates per project, ever (deleted ones count too). Unlimited on PRO.",
+    "estimatesHintOneOff": "FREE — {{max}} estimates per project, ever (deleted ones count too). No limits — this project once for {{price}} ₴, or PRO.",
     "atLimitTooltip": "You've reached the free-plan limit. Upgrade to PRO to create more.",
     "upgradeCta": "Learn about PRO",
     "readOnlyObject": "View only: on FREE only your first {{max}} projects change. Sharing and PDFs still work.",
@@ -2404,6 +2406,7 @@
     "payRenewNoteHalfYear": "Renews automatically every 6 months, 1494 ₴. Turn it off anytime in Profile.",
     "payRenewNoteYear": "Renews automatically every year, 2748 ₴. Turn it off anytime in Profile.",
     "payOneTimeNote": "One-time payment, no automatic charges.",
+    "payWithPrice": "Pay {{price}}",
     "offerAcceptPre": "By paying you accept the terms of the ",
     "offerAcceptLink": "Public Offer",
     "autoRenewPayHow": "Pay by card, Apple Pay or Google Pay — paying in the monobank app does not save the card.",
@@ -3141,7 +3144,23 @@
     "title": "Choose a plan",
     "tabPro": "PRO · subscription",
     "tabObject": "One object · {{price}} ₴",
-    "objectTitle": "Buy one object"
+    "objectTitle": "Buy one object",
+    "verifyTitle": "Verify your email first",
+    "verifyBody": "Payment needs a verified email: receipts and renewal reminders go there. We will send a letter to {{email}} — tap the link in it, and we will bring you back here to pay.",
+    "verifySent": "Letter sent. Once verified, we will bring you back to the payment.",
+    "why": {
+      "OBJECT_LIMIT": "Unlimited projects — on PRO.",
+      "ESTIMATE_LIMIT": "Unlimited estimates — on PRO.",
+      "READ_ONLY_OBJECT": "Every project of yours editable again — on PRO.",
+      "PHOTO_LIMIT": "Unlimited photos — on PRO.",
+      "OFFLINE_LIMIT": "Unlimited projects and estimates, offline too — on PRO.",
+      "OBJECT_PROFIT": "Project money and profit: payments, expenses, what you earned — on PRO.",
+      "RECEIPT_IMPORT": "Receipts from a photo — sums and items read for you — on PRO.",
+      "SKETCH_IMPORT": "Reading a measurement sketch from a photo — on PRO.",
+      "MEASUREMENTS": "Room-by-room measurements — on PRO.",
+      "ESTIMATE_IMPORT": "Importing an estimate from Excel or a photo — on PRO.",
+      "REGIONAL_PRICES": "Prices by oblast — on PRO."
+    }
   },
   "appReview": {
     "title": "Rate Majstr",
@@ -3508,6 +3527,9 @@
       "samplePdf": "The estimate and act samples on the website now download as PDF — show a client what the document will look like.",
       "newLanding": "A new majstr.pro home page: how it works, prices and masters' reviews — easy to show colleagues.",
       "installApp": "Majstr on your phone or computer with an icon — in Profile, one tap where the browser allows it.",
+      "objectAtEstimateLimit": "Out of estimates on a project — you can now lift the limit for just that project, once for 149 ₴, no subscription.",
+      "payEmailFirst": "Paying for PRO: we ask to verify your email first, and after the letter bring you straight back to the payment.",
+      "blankAct": "On the site: an empty work completion act form in PDF, for printing.",
       "actKepHint": "An act for a company: a hint on signing it with a qualified e-signature in Diia.",
       "markupMm": "Sizes on a photo can now be typed in millimetres too.",
       "markupRouteFinish": "Routes: «Finish» ends where the crosshair is; «↶» removes the last corner; on a computer — click, double-click and Esc.",

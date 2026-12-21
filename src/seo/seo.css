@@ -148,6 +148,9 @@ input:not([type='button']):not([type='checkbox']):not([type='radio']):not([type=
   border: 2px solid var(--amber); border-radius: 12px; color: var(--amber-deep); font-weight: 700; text-decoration: none;
 }
 .seo-cta-top .seo-cta-button { margin: 0; background: var(--amber); color: #fff; padding: 10px 18px; min-height: 44px; }
+/* /zrazok-akta: the blank is what most visitors came for (GSC 2026-12), so it is the one filled button. */
+.seo-pdf-button-main { background: var(--amber); color: #fff; }
+.seo-cta-top:has(.seo-pdf-button-main) .seo-cta-button { background: #fff; color: var(--amber-deep); border: 2px solid var(--amber); }
 .seo-share-button {
   display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 18px;
   margin-top: 8px; border: 2px solid var(--amber); border-radius: 12px; background: #fff;

@@ -500,7 +500,7 @@ export function ObjectEconomySection({ objectId, objectCreatedAt }: { objectId: 
         </button>
       )}
 
-      <UpgradeIntentModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
+      <UpgradeIntentModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} trigger="OBJECT_PROFIT" />
     </section>
   );
 }

@@ -10,6 +10,8 @@ import { clientsApi } from '@/api/clients.ts';
 import { planApi } from '@/api/plan.ts';
 import { tokens } from '@/lib/tokens.ts';
 import type { ProjectResponse } from '@/api/types.ts';
+import { aUser } from '@/test/factories.ts';
+import { ME_QUERY_KEY } from '@/features/auth/useMe.ts';
 
 const navigateMock = vi.fn();
 vi.mock('react-router-dom', async (orig) => ({
@@ -30,8 +32,10 @@ const proj: ProjectResponse = {
   unreadQuestions: 0, completedAt: null, createdAt: '', updatedAt: '',
 };
 
-function renderPage() {
+function renderPage(verifiedMaster = false) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // The purchase sheet asks for the email first; the cap test pays as a verified master.
+  if (verifiedMaster) qc.setQueryData(ME_QUERY_KEY, aUser({ emailVerified: true }));
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   );
@@ -145,7 +149,7 @@ describe('NewObjectPage — the FREE object cap', () => {
   it('at the cap «Створити» stays live and opens the purchase on the one-object tab (V214)', async () => {
     vi.mocked(planApi.limits).mockResolvedValue({ ...free(2), objectPrice: 149 });
 
-    renderPage();
+    renderPage(true);
     await screen.findByText(/ви створили 2/);
     fireEvent.click(screen.getByRole('button', { name: 'Створити обʼєкт' }));
 

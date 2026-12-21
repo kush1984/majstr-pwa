@@ -8,6 +8,7 @@ import { UpdateBanner } from '@/components/UpdateBanner.tsx';
 import { SenderSheetHost } from '@/features/sender/SenderSheetHost.tsx';
 import { TrialOfferHost } from '@/features/email/TrialOfferHost.tsx';
 import { TelegramOfferHost } from '@/features/inbox/TelegramOfferHost.tsx';
+import { PendingPurchaseHost } from '@/features/upgrade/PendingPurchaseHost.tsx';
 
 export function App() {
   return (
@@ -22,6 +23,7 @@ export function App() {
       <SenderSheetHost />
       <TrialOfferHost />
       <TelegramOfferHost />
+      <PendingPurchaseHost />
       <UpdateBanner />
       <ToastViewport />
     </>

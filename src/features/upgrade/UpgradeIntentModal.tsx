@@ -3,6 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/Modal.tsx';
 import { Button } from '@/components/Button.tsx';
 import { EmailVerifyModal } from '@/features/email/EmailVerifyModal.tsx';
+import { useEmailGate } from '@/features/email/useEmailGate.ts';
+import { useResendVerification } from '@/features/email/useEmailVerification.ts';
+import { useMe } from '@/features/auth/useMe.ts';
+import { savePendingPurchase } from './pendingPurchase.ts';
 import { toast } from '@/hooks/useToast.ts';
 import { toAppError } from '@/api/errors.ts';
 import { billingApi } from '@/api/billing.ts';
@@ -21,16 +25,29 @@ export type PurchaseMode = PurchaseTab | 'choice';
  * both as two tabs under «Обрати тариф», starting on the object. Each panel has its own orange button.
  * Both panels share one grid cell, so switching tabs never changes the sheet's size.
  * Amounts are shown for clarity but owned by the server: PRO sends only the period, the object nothing.
+ *
+ * <p>The email comes FIRST (iteration-warm-masters, A): the server refuses a checkout to an unverified
+ * account, and he used to find that out only after picking a tariff and tapping «Оплатити». Now an
+ * unverified master sees the letter step instead of the tariffs; the sheet remembers the purchase
+ * (`pendingPurchase.ts`) and `PendingPurchaseHost` opens it again once the email is verified.</p>
  */
-export function UpgradeIntentModal({ open, onClose, mode = 'pro', unlockProjectId }: {
+export function UpgradeIntentModal({ open, onClose, mode = 'pro', trigger, unlockProjectId }: {
   open: boolean;
   onClose: () => void;
   mode?: PurchaseMode;
-  /** The object tab buys THIS view-only object back (iteration-read-only-objects), not a new one. */
+  /** The PRO button he tapped (`upgradeApi.click`): the PRO tab's first line names what he came for. */
+  trigger?: string;
+  /** The object tab buys THIS existing object out of its limits — view-only or at its estimate cap — not a new one. */
   unlockProjectId?: string;
 }) {
   const { t } = useTranslation();
   const limits = usePlanLimits();
+  const { data: me } = useMe();
+  const gate = useEmailGate();
+  const resend = useResendVerification();
+  // A cached «verified» is safe to trust (one-way); a cached «no» is asked again (useEmailGate).
+  const [email, setEmail] = useState<'checking' | 'verified' | 'unverified'>(
+    me?.emailVerified ? 'verified' : 'checking');
   const [busy, setBusy] = useState(false);
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [period, setPeriod] = useState<BillingPeriod>('MONTH');
@@ -44,6 +61,28 @@ export function UpgradeIntentModal({ open, onClose, mode = 'pro', unlockProjectI
   useEffect(() => {
     if (open) setTab(startTab);
   }, [open, startTab]);
+
+  useEffect(() => {
+    if (!open || email === 'verified') return;
+    let cancelled = false;
+    void gate().then((ok) => { if (!cancelled) setEmail(ok ? 'verified' : 'unverified'); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opening
+  }, [open]);
+
+  const sendLetter = async () => {
+    try {
+      await resend.mutateAsync();
+      savePendingPurchase({
+        mode, trigger, unlockProjectId, path: window.location.pathname + window.location.search,
+      });
+      toast.success(t('purchase.verifySent'));
+      onClose();
+    } catch (err) {
+      const e = toAppError(err);
+      toast.error(e.status === 429 ? t('email.waitBeforeResendShort') : e.message);
+    }
+  };
 
   // Offered only where monobank will actually save the card — a box that does nothing is a broken promise.
   const autoRenewAvailable = limits.data?.autoRenewAvailable === true;
@@ -107,6 +146,35 @@ export function UpgradeIntentModal({ open, onClose, mode = 'pro', unlockProjectI
     YEAR: t('billing.payRenewNoteYear'),
   };
 
+  // «Розпізнавання ескізу — у PRO.» — what he tapped for, above the general line. A button with no
+  // line of its own (the profile's) shows only the general one.
+  const why = trigger ? t(`purchase.why.${trigger}`, { defaultValue: '' }) : '';
+  const periodPrice: Record<BillingPeriod, string> = {
+    MONTH: t('billing.periodMonthPrice'),
+    HALF_YEAR: t('billing.periodHalfYearPrice'),
+    YEAR: t('billing.periodYearPrice'),
+  };
+
+  if (email !== 'verified') {
+    return (
+      <Modal open={open} onClose={onClose} title={t('purchase.verifyTitle')}>
+        {email === 'checking' ? (
+          <p className="py-6 text-center text-sm text-muted">{t('common.loading')}</p>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex gap-3">
+              <span className="text-2xl leading-none" aria-hidden="true">✉️</span>
+              <p className="text-sm text-secondary">{t('purchase.verifyBody', { email: me?.email ?? '' })}</p>
+            </div>
+            <Button fullWidth loading={resend.isPending} onClick={() => void sendLetter()}>
+              {t('email.sendLetter')}
+            </Button>
+          </div>
+        )}
+      </Modal>
+    );
+  }
+
   const tabs: { value: PurchaseTab; label: string }[] = [
     { value: 'pro', label: t('purchase.tabPro') },
     { value: 'object', label: t('purchase.tabObject', { price: objectPrice }) },
@@ -147,6 +215,7 @@ export function UpgradeIntentModal({ open, onClose, mode = 'pro', unlockProjectI
             aria-hidden={shown !== 'pro'}
             className={cn('col-start-1 row-start-1 space-y-4', shown !== 'pro' && 'invisible')}
           >
+            {why && <p className="text-sm font-semibold text-primary">{why}</p>}
             <p className="text-sm text-secondary">{t('billing.proBody')}</p>
 
             {/* Stacked rows, not a grid: three tariffs side by side crush the per-month
@@ -229,7 +298,9 @@ export function UpgradeIntentModal({ open, onClose, mode = 'pro', unlockProjectI
         </div>
 
         <Button fullWidth loading={busy} onClick={pay}>
-          {shown === 'object' ? t('oneOffObject.pay', { price: objectPrice }) : t('billing.pay')}
+          {shown === 'object'
+            ? t('oneOffObject.pay', { price: objectPrice })
+            : t('billing.payWithPrice', { price: periodPrice[period] })}
         </Button>
         {shown === 'pro' && (
           <p className="text-center text-xs text-muted">{renew ? payNote[period] : t('billing.payOneTimeNote')}</p>

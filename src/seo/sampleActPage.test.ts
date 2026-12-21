@@ -39,7 +39,7 @@ describe(FILE, () => {
   it('prints both parts, the totals and the sum in words into the HTML', () => {
     const html = built();
     expect(html).not.toContain('<!--SEO_');
-    expect(html).toContain('<h1>Зразок акта виконаних робіт з матеріалами</h1>');
+    expect(html).toContain('<h1>Акт виконаних робіт з матеріалами — зразок і бланк</h1>');
     expect(html.indexOf('І. Виконані роботи')).toBeLessThan(html.indexOf('ІІ. Додаткові роботи'));
     // Numbering runs on into the additional part, as the act PDF's does.
     expect(html).toContain(`${SAMPLE_LINES.length + 1}. ${SAMPLE_ACT_ADDITIONAL[0].name}`);
@@ -69,7 +69,7 @@ describe(FILE, () => {
     const faq = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
       .map((m) => JSON.parse(m[1]) as { '@type': string; mainEntity?: { name: string; acceptedAnswer: { text: string } }[] })
       .find((j) => j['@type'] === 'FAQPage');
-    expect(faq?.mainEntity).toHaveLength(3);
+    expect(faq?.mainEntity).toHaveLength(5);
     for (const q of faq?.mainEntity ?? []) {
       expect(html).toContain(`<h3>${q.name}</h3>`);
       expect(html).toContain(`<p>${q.acceptedAnswer.text}</p>`);
@@ -139,3 +139,19 @@ describe(`${FILE} — materials`, () => {
   });
 });
 
+describe('the blank and the ФОП section (iteration-seo-gsc-2026-12)', () => {
+  it('offers the blank first and filled, the filled sample beside it — both static files on disk', () => {
+    const top = /<div class="seo-cta-top" data-cta>([\s\S]*?)<\/div>/.exec(read(FILE))?.[1] ?? '';
+    expect(top.indexOf('blank-akta.pdf')).toBeLessThan(top.indexOf('zrazok-akta.pdf'));
+    expect(top).toContain('class="seo-pdf-button seo-pdf-button-main" data-track="pdf:blank">⬇ Бланк акта (PDF)</a>');
+    expect(existsSync(path.join(root, 'public/zrazok/blank-akta.pdf'))).toBe(true);
+  });
+
+  it('says what a ФОП puts on an act, and sends a КЕП signature to Дія — the link the app itself uses', () => {
+    const html = read(FILE);
+    expect(html).toContain('<h2>Акт виконаних робіт для ФОП</h2>');
+    for (const word of ['РНОКПП', 'IBAN', 'Група єдиного податку']) expect(html).toContain(word);
+    const diia = /export const DIIA_SIGN_URL = '([^']+)'/.exec(read('src/features/acts/ActNextStep.tsx'))?.[1];
+    expect(html).toContain(`<a href="${diia}" rel="noopener" target="_blank">Дії</a>`);
+  });
+});

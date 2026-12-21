@@ -54,7 +54,7 @@ describe('UpgradeBanner — PRO checkout', () => {
     expect(await screen.findByText('Оновити до PRO')).toBeTruthy();
 
     // "Оплатити" starts a real monobank checkout.
-    fireEvent.click(screen.getByRole('button', { name: 'Оплатити' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Оплатити/ }));
     await waitFor(() => expect(billingApi.checkout).toHaveBeenCalled());
   });
 });

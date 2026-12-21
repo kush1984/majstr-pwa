@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@/lib/i18n.ts';
 import { DashboardPage } from './DashboardPage.tsx';
 import { useProjects } from '@/features/projects/useProjects.ts';
@@ -37,7 +38,9 @@ vi.mock('@/features/projects/useSampleProject.ts', () => ({
 function renderWith(projects: ProjectResponse[]) {
   vi.mocked(useProjects).mockReturnValue(
     { isSuccess: true, isPending: false, isError: false, data: projects } as unknown as ReturnType<typeof useProjects>);
-  return render(<MemoryRouter><DashboardPage /></MemoryRouter>);
+  // The purchase sheet behind the object-cap button asks the server about the email (useEmailGate).
+  const qc = new QueryClient();
+  return render(<QueryClientProvider client={qc}><MemoryRouter><DashboardPage /></MemoryRouter></QueryClientProvider>);
 }
 
 describe('DashboardPage — the first screen', () => {

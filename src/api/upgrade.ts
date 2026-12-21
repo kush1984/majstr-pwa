@@ -1,9 +1,9 @@
 import { api } from './client.ts';
 
 /**
- * PRO upgrade-intent tracking (painted door). `click` is best-effort — it must
- * never surface an error to the master (the CTA still opens the modal). `interest`
- * records the warm lead and may report failure so the modal can react.
+ * PRO upgrade-intent tracking: which PRO button a master tapped. `click` is best-effort — it must
+ * never surface an error to the master (the CTA still opens the purchase sheet). The admin joins these
+ * clicks to monobank invoices and payments («PRO і оплати»).
  */
 export const upgradeApi = {
   click(trigger: string): Promise<void> {
@@ -11,9 +11,5 @@ export const upgradeApi = {
       .post('/api/upgrade/click', { trigger })
       .then(() => undefined)
       .catch(() => undefined);
-  },
-
-  interest(reason?: string): Promise<void> {
-    return api.post('/api/upgrade/interest', { reason }).then(() => undefined);
   },
 };

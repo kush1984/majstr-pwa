@@ -30,7 +30,7 @@ export function UpgradeBanner({ text, trigger }: { text: string; trigger: string
       >
         {t(trigger === 'OBJECT_LIMIT' ? 'oneOffObject.bannerCta' : 'limits.upgradeCta')} →
       </button>
-      <UpgradeIntentModal open={open} onClose={() => setOpen(false)} mode={trigger === 'OBJECT_LIMIT' ? 'choice' : 'pro'} />
+      <UpgradeIntentModal open={open} onClose={() => setOpen(false)} mode={trigger === 'OBJECT_LIMIT' ? 'choice' : 'pro'} trigger={trigger} />
     </div>
   );
 }

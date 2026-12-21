@@ -14,8 +14,15 @@ import { PROJECTS_KEY } from '@/features/projects/useProjects.ts';
  * here can be changed, and the two ways back — PRO, or buy THIS object for good (149 ₴, the one-off
  * object of V214). A credit already bought unlocks it at once. The object itself stays open: sharing
  * and PDFs work as usual. The server decides (`Project.readOnly`, `ObjectWriteGuard`); this only says it.
+ *
+ * <p>`reason="estimates"` is the same offer at the FREE estimate cap of a writable object
+ * (iteration-warm-masters, C): a paid object has no estimate cap, so «Тільки цей обʼєкт» stands beside PRO.</p>
  */
-export function ReadOnlyObjectBanner({ projectId }: { projectId: string }) {
+export function ReadOnlyObjectBanner({ projectId, reason = 'readOnly' }: {
+  projectId: string;
+  reason?: 'readOnly' | 'estimates';
+}) {
+  const trigger = reason === 'estimates' ? 'ESTIMATE_LIMIT' : 'READ_ONLY_OBJECT';
   const { t } = useTranslation();
   const qc = useQueryClient();
   const limits = usePlanLimits();
@@ -45,17 +52,20 @@ export function ReadOnlyObjectBanner({ projectId }: { projectId: string }) {
       void unlockWithCredit();
       return;
     }
-    void upgradeApi.click('READ_ONLY_OBJECT'); // fire-and-forget; never blocks the sheet
+    void upgradeApi.click(trigger); // fire-and-forget; never blocks the sheet
     setOpen(true);
   };
 
   return (
     <div className="mb-3 flex items-center gap-3 rounded-card border border-border bg-brand-soft px-3.5 py-2.5">
       <span aria-hidden="true" className="text-base">
-        🔒
+        {reason === 'estimates' ? '⭐' : '🔒'}
       </span>
       <span className="flex-1 text-xs text-primary">
-        {t('limits.readOnlyObject', { max: limits.data?.maxProjects ?? 2 })}
+        {reason === 'estimates'
+          ? t(objectOffered ? 'limits.estimatesHintOneOff' : 'limits.estimatesHint', {
+            max: limits.data?.maxEstimatesPerProject ?? 2, price: limits.data?.objectPrice })
+          : t('limits.readOnlyObject', { max: limits.data?.maxProjects ?? 2 })}
       </span>
       <button
         type="button"
@@ -63,12 +73,13 @@ export function ReadOnlyObjectBanner({ projectId }: { projectId: string }) {
         disabled={busy}
         className="min-h-[44px] whitespace-nowrap text-xs font-bold text-brand disabled:opacity-60"
       >
-        {t(objectOffered ? 'oneOffObject.unlockCta' : 'limits.upgradeCta')} →
+        {t(!objectOffered ? 'limits.upgradeCta' : reason === 'estimates' ? 'oneOffObject.liftCta' : 'oneOffObject.unlockCta')} →
       </button>
       <UpgradeIntentModal
         open={open}
         onClose={() => setOpen(false)}
         mode={objectOffered ? 'choice' : 'pro'}
+        trigger={trigger}
         unlockProjectId={projectId}
       />
     </div>

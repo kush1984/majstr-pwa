@@ -656,7 +656,7 @@ export function MeasurementsSection({ objectId, readOnly = false }: { objectId: 
         onAddRoomManually={() => setRoomModalOpen(true)}
         onUpgradeRequired={() => setUpgradeOpen(true)}
       />
-      <UpgradeIntentModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
+      <UpgradeIntentModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} trigger="SKETCH_IMPORT" />
 
       <ProjectImportSheet
         open={importOpen}

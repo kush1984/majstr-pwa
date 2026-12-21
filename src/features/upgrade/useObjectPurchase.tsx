@@ -14,7 +14,7 @@ export function useObjectPurchase() {
     setOpen(true);
   };
   const purchaseModal = (
-    <UpgradeIntentModal open={open} onClose={() => setOpen(false)} mode="choice" />
+    <UpgradeIntentModal open={open} onClose={() => setOpen(false)} mode="choice" trigger="OBJECT_LIMIT" />
   );
   return { openPurchase, purchaseModal };
 }

@@ -101,11 +101,11 @@ export function ProfilePage() {
     else setProVerifyOpen(true);
   };
 
-  const onUpgradeClick = async (tab: PurchaseTab = 'pro') => {
+  // The purchase sheet asks for the email itself, and brings him back after the letter (pendingPurchase.ts).
+  const onUpgradeClick = (tab: PurchaseTab = 'pro') => {
     void upgradeApi.click(tab === 'object' ? 'PROFILE_OBJECT' : 'PROFILE');
     setPurchaseTab(tab);
-    if (await ensureEmailVerified()) setUpgradeOpen(true);
-    else setProVerifyOpen(true);
+    setUpgradeOpen(true);
   };
 
   const qc = useQueryClient();
@@ -232,7 +232,7 @@ export function ProfilePage() {
         {!isPro && (
           <button
             type="button"
-            onClick={() => void onUpgradeClick()}
+            onClick={() => onUpgradeClick()}
             className="w-full rounded-xl bg-brand py-3 text-sm font-bold text-white"
           >
             {t('profile.upgradeToPro')}
@@ -242,7 +242,7 @@ export function ProfilePage() {
         {!isPro && limits?.objectPrice != null && (
           <button
             type="button"
-            onClick={() => void onUpgradeClick('object')}
+            onClick={() => onUpgradeClick('object')}
             className="mt-2 w-full rounded-xl bg-brand py-3 text-sm font-bold text-white"
           >
             {t('profile.buyObject', { price: limits.objectPrice })}
@@ -262,7 +262,8 @@ export function ProfilePage() {
 
       {me && <ReferralCard code={me.referralCode} />}
 
-      <UpgradeIntentModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} mode={purchaseTab} />
+      <UpgradeIntentModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} mode={purchaseTab}
+        trigger={purchaseTab === 'object' ? 'PROFILE_OBJECT' : 'PROFILE'} />
       <EmailVerifyModal open={emailGateOpen} onClose={() => setEmailGateOpen(false)} />
       <ProfileEditModal open={editOpen} onClose={() => setEditOpen(false)} />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />

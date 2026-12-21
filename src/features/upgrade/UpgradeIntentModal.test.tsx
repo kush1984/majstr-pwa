@@ -7,9 +7,12 @@ import { UpgradeIntentModal } from './UpgradeIntentModal.tsx';
 import { billingApi } from '@/api/billing.ts';
 import { toast } from '@/hooks/useToast.ts';
 import { PLAN_LIMITS_KEY } from '@/features/plan/usePlanLimits.ts';
-import { aPlanLimits } from '@/test/factories.ts';
+import { aPlanLimits, aUser } from '@/test/factories.ts';
+import { ME_QUERY_KEY } from '@/features/auth/useMe.ts';
 import type { PlanLimits } from '@/api/types.ts';
 import { routes } from '@/lib/config.ts';
+import { authApi } from '@/api/auth.ts';
+import { clearPendingPurchase, readPendingPurchase } from './pendingPurchase.ts';
 
 vi.mock('@/api/billing.ts', () => ({
   billingApi: { checkout: vi.fn(), checkoutObject: vi.fn() },
@@ -27,6 +30,8 @@ beforeEach(() => {
 function withQuery(node: ReactNode, limits?: PlanLimits) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   if (limits) qc.setQueryData(PLAN_LIMITS_KEY, limits);
+  // A verified master: the letter step is its own describe below.
+  qc.setQueryData(ME_QUERY_KEY, aUser({ emailVerified: true }));
   // No router on purpose: the modal also opens above it (the offline banner's sync sheet).
   return <QueryClientProvider client={qc}>{node}</QueryClientProvider>;
 }
@@ -37,14 +42,14 @@ describe('UpgradeIntentModal — period selection', () => {
 
   it('defaults to the monthly period', async () => {
     render(withQuery(<UpgradeIntentModal open onClose={() => {}} />, renewable));
-    fireEvent.click(screen.getByRole('button', { name: 'Оплатити' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Оплатити \d/ }));
     await waitFor(() => expect(billingApi.checkout).toHaveBeenCalledWith('MONTH', true));
   });
 
   it('sends HALF_YEAR when the 6-month card is chosen', async () => {
     render(withQuery(<UpgradeIntentModal open onClose={() => {}} />, renewable));
     fireEvent.click(screen.getByText('6 місяців'));
-    fireEvent.click(screen.getByRole('button', { name: 'Оплатити' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Оплатити \d/ }));
     await waitFor(() => expect(billingApi.checkout).toHaveBeenCalledWith('HALF_YEAR', true));
   });
 
@@ -56,14 +61,14 @@ describe('UpgradeIntentModal — period selection', () => {
     // The auto-renew hint follows the chosen period (yearly, not monthly).
     expect(screen.getByText(/Щороку списуватимемо 2748 ₴/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Оплатити' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Оплатити \d/ }));
     await waitFor(() => expect(billingApi.checkout).toHaveBeenCalledWith('YEAR', true));
   });
 
   it('passes autoRenew=false when the checkbox is unticked', async () => {
     render(withQuery(<UpgradeIntentModal open onClose={() => {}} />, renewable));
     fireEvent.click(screen.getByRole('checkbox')); // default on → off
-    fireEvent.click(screen.getByRole('button', { name: 'Оплатити' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Оплатити \d/ }));
     await waitFor(() => expect(billingApi.checkout).toHaveBeenCalledWith('MONTH', false));
     expect(screen.getByText('Разова оплата, без автосписань.')).toBeTruthy();
   });
@@ -87,7 +92,7 @@ describe('UpgradeIntentModal — period selection', () => {
     render(withQuery(<UpgradeIntentModal open onClose={() => {}} />, aPlanLimits({ plan: 'PRO' })));
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(screen.getByText('Разова оплата, без автосписань.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Оплатити' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Оплатити \d/ }));
     await waitFor(() => expect(billingApi.checkout).toHaveBeenCalledWith('MONTH', false));
   });
 
@@ -100,7 +105,7 @@ describe('UpgradeIntentModal — period selection', () => {
     const onClose = vi.fn();
     render(withQuery(<UpgradeIntentModal open onClose={onClose} />));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Оплатити' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Оплатити \d/ }));
 
     // Closes the upgrade modal and opens the verify flow; no bare error toast.
     await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -128,7 +133,7 @@ describe('UpgradeIntentModal — PRO, one object, or the choice (V214)', () => {
     render(withQuery(<UpgradeIntentModal open onClose={() => {}} mode="choice" />, free));
 
     fireEvent.click(screen.getByRole('tab', { name: 'PRO · підписка' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Оплатити' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Оплатити \d/ }));
 
     // `free` carries no autoRenewAvailable — tokenization off — so the PRO tab pays once.
     await waitFor(() => expect(billingApi.checkout).toHaveBeenCalledWith('MONTH', false));
@@ -177,5 +182,45 @@ describe('UpgradeIntentModal — the public offer', () => {
     const link = screen.getByRole('link', { name: 'Публічної оферти' });
     expect(link.getAttribute('href')).toBe(routes.offer);
     expect(link.getAttribute('target')).toBe('_blank');
+  });
+});
+
+describe('UpgradeIntentModal — the email comes first, and he comes back (iteration-warm-masters, A)', () => {
+  it('an unverified master gets the letter step, never the tariffs; the purchase waits for him', async () => {
+    vi.spyOn(authApi, 'me').mockResolvedValue(aUser({ emailVerified: false, email: 'm@t.ua' }));
+    vi.spyOn(authApi, 'resendVerification').mockResolvedValue(undefined);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(PLAN_LIMITS_KEY, aPlanLimits({ plan: 'FREE' }));
+    qc.setQueryData(ME_QUERY_KEY, aUser({ emailVerified: false, email: 'm@t.ua' }));
+    const onClose = vi.fn();
+    render(
+      <QueryClientProvider client={qc}>
+        <UpgradeIntentModal open onClose={onClose} mode="choice" trigger="ESTIMATE_LIMIT" unlockProjectId="p1" />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Спершу підтвердіть email')).toBeTruthy();
+    expect(screen.queryByText('1 місяць')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Надіслати лист' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(readPendingPurchase()).toMatchObject({ mode: 'choice', trigger: 'ESTIMATE_LIMIT', unlockProjectId: 'p1' });
+    clearPendingPurchase();
+  });
+});
+
+describe('UpgradeIntentModal — what he tapped for, and the sum on the button (B)', () => {
+  it('names the feature of the PRO button he tapped, and the button says the price', () => {
+    render(withQuery(<UpgradeIntentModal open onClose={() => {}} trigger="SKETCH_IMPORT" />, aPlanLimits({ plan: 'FREE' })));
+
+    expect(screen.getByText('Розпізнавання ескізу замірів з фото — у PRO.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Оплатити 299 ₴' })).toBeTruthy();
+    fireEvent.click(screen.getByText('12 місяців'));
+    expect(screen.getByRole('button', { name: 'Оплатити 2748 ₴' })).toBeTruthy();
+  });
+
+  it('a button with no line of its own shows only the general one', () => {
+    render(withQuery(<UpgradeIntentModal open onClose={() => {}} trigger="PROFILE" />, aPlanLimits({ plan: 'FREE' })));
+    expect(screen.queryByText(/— у PRO\.$/)).toBeNull();
   });
 });

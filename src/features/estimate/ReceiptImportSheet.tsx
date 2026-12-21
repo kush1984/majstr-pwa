@@ -483,7 +483,7 @@ export function ReceiptImportSheet({
         )}
       </Modal>
 
-      <UpgradeIntentModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
+      <UpgradeIntentModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} trigger="RECEIPT_IMPORT" />
 
       <ConfirmDialog
         open={savePhotoOpen}

@@ -7,6 +7,7 @@ import { toast } from '@/hooks/useToast.ts';
 import { toAppError } from '@/api/errors.ts';
 import { tokens } from '@/lib/tokens.ts';
 import { routes } from '@/lib/config.ts';
+import { readPendingPurchase } from '@/features/upgrade/pendingPurchase.ts';
 import { AuthShell } from '@/features/auth/LoginPage.tsx';
 import { useResendVerification, useVerifyEmail } from './useEmailVerification.ts';
 
@@ -52,7 +53,9 @@ export function VerifyEmailPage() {
 
   useEffect(() => {
     if (state !== 'success' || !signedIn) return;
-    const t = setTimeout(() => { void navigate(routes.home, { replace: true }); }, 3500);
+    // A purchase stopped for this very letter goes back to where he tapped (PendingPurchaseHost reopens it).
+    const back = readPendingPurchase()?.path ?? routes.home;
+    const t = setTimeout(() => { void navigate(back, { replace: true }); }, 3500);
     return () => clearTimeout(t);
   }, [state, navigate, signedIn]);
 
@@ -91,7 +94,7 @@ export function VerifyEmailPage() {
         <p className="mb-5 text-center text-sm text-muted">
           {t('email.successText')}
         </p>
-        <Button fullWidth onClick={() => navigate(routes.home, { replace: true })}>
+        <Button fullWidth onClick={() => navigate(readPendingPurchase()?.path ?? routes.home, { replace: true })}>
           {t('email.toHome')}
         </Button>
       </AuthShell>

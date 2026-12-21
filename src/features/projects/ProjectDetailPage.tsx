@@ -11,7 +11,6 @@ import { Spinner } from '@/components/Spinner.tsx';
 import { IconTile } from '@/components/IconTile.tsx';
 import { EmptyState } from '@/components/EmptyState.tsx';
 import { ErrorState } from '@/components/ErrorState.tsx';
-import { UpgradeBanner } from '@/components/UpgradeBanner.tsx';
 import { usePlanLimits, isAtLimit, objectCaps } from '@/features/plan/usePlanLimits.ts';
 import { ReadOnlyObjectBanner } from '@/features/plan/ReadOnlyObjectBanner.tsx';
 import { useSenderGate } from '@/features/sender/senderGate.ts';
@@ -612,10 +611,7 @@ export function ProjectDetailPage() {
           )}
 
           {atEstimateLimit && !readOnly && (
-            <UpgradeBanner
-              text={t('limits.estimatesHint', { max: caps.maxEstimatesPerProject })}
-              trigger="ESTIMATE_LIMIT"
-            />
+            <ReadOnlyObjectBanner projectId={id} reason="estimates" />
           )}
 
           {estimates.isPending ? (
