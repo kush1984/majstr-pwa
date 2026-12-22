@@ -23,6 +23,8 @@ export interface Release {
 }
 
 export const RELEASES: Release[] = [
+  { version: '1.116.5', technical: true },
+
   { version: '1.116.4', technical: true },
 
   { version: '1.116.3', technical: true },

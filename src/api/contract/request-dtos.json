@@ -27,6 +27,20 @@
     "name": "string",
     "trade": "string?"
   },
+  "AiModelPriceRequest": {
+    "audioPerMinute": "number",
+    "cacheWritePerMtok": "number",
+    "cachedPerMtok": "number",
+    "inputPerMtok": "number",
+    "model": "string",
+    "note": "string?",
+    "outputPerMtok": "number",
+    "provider": "string",
+    "validFrom": "string?"
+  },
+  "AiSettingsRequest": {
+    "usdUah": "number"
+  },
   "AppReviewRequest": {
     "publishConsent": "boolean?",
     "rating": "number",
