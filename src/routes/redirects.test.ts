@@ -96,4 +96,11 @@ describe('the legal pages stay out of the search index', () => {
     }
     expect(read('public/sitemap.xml')).not.toMatch(/privacy|oferta/);
   });
+
+  it('the sign-in returns under /auth/ are closed in robots.txt and answer noindex', () => {
+    const headers = read('public/_headers').replace(/\r\n/g, '\n');
+    expect(headers).toMatch(/^\/auth\/\*\n {2}X-Robots-Tag: noindex$/m);
+    expect(read('public/robots.txt')).toMatch(/^Disallow: \/auth\/$/m);
+    expect(read('public/sitemap.xml')).not.toContain('/auth/');
+  });
 });

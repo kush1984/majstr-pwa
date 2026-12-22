@@ -84,8 +84,9 @@ export function renderTradePage(page: TradePage, entry: TradeSnapshotEntry): str
   const url = tradeUrl(page);
   const title = tradeTitle(page);
   const h1 = tradeH1(page);
-  const description = `Кошторис ${page.works} з телефона: ${worksCount(entry.total)} у каталозі, шаблони, ваші ціни, `
-    + `підпис клієнта за посиланням, акт і оплата. ${FREE_LIMITS.objects} обʼєкти безкоштовно.`;
+  // ≤ 155 characters for the longest trade name — tradePages.test.ts holds every page to it.
+  const description = `Кошторис ${page.works} з телефона: ${worksCount(entry.total)} у каталозі, ваші ціни, `
+    + `підпис клієнта онлайн, акт і оплата. ${FREE_LIMITS.objects} обʼєкти безкоштовно.`;
   const faq = tradeFaq(page, entry);
   const others = TRADE_PAGES.filter((p) => p.slug !== page.slug);
 

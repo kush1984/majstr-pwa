@@ -95,6 +95,19 @@ describe(PROGRAM, () => {
   });
 });
 
+describe('meta descriptions fit a search result (≤ 155 characters)', () => {
+  const pages = [
+    ...TRADE_PAGES.map((p) => `koshtorys/${p.slug}.html`), PROGRAM, 'index.html', 'zrazok-koshtorysu.html', 'zrazok-akta.html',
+    'kalkulyator-plytky.html', 'kalkulyator-gipsokartonu.html', 'kalkulyator-shtukaturky.html', 'kalkulyator-styazhky.html',
+    'kalkulyator-betonu.html', 'kalkulyator-gazobloku.html', 'kalkulyator-ploshchi-stin.html',
+  ];
+  it.each(pages)('%s', (file) => {
+    const description = /name="description"\s+content="([^"]+)"/.exec(read(file))?.[1] ?? '';
+    expect(description.length).toBeGreaterThan(50);
+    expect(description.length).toBeLessThanOrEqual(155);
+  });
+});
+
 describe('worksCount — the count reads in Ukrainian', () => {
   it.each([
     [1, '1 робота'], [2, '2 роботи'], [5, '5 робіт'], [11, '11 робіт'], [21, '21 робота'],

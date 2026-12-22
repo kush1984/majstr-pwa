@@ -43,3 +43,6 @@
   X-Robots-Tag: noindex
 /oferta
   X-Robots-Tag: noindex
+# Sign-in returns (/auth/telegram/callback): an app route with no content of its own.
+/auth/*
+  X-Robots-Tag: noindex
