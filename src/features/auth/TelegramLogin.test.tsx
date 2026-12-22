@@ -35,7 +35,7 @@ import { toast } from '@/hooks/useToast.ts';
 import { TelegramSignIn } from './TelegramSignIn.tsx';
 import { TelegramCallbackPage } from './TelegramCallbackPage.tsx';
 import { TelegramLoginRow } from '@/features/profile/TelegramLoginRow.tsx';
-import { beginTelegramLogin, readPendingTelegramLogin, sha256Hex } from './telegramLogin.ts';
+import { beginTelegramLogin, readPendingTelegramLogin, resumeTelegramLoginAfterUpdate, sha256Hex } from './telegramLogin.ts';
 import { withoutRedirectFlag } from '@/lib/swResponse.ts';
 
 const root = path.resolve(__dirname, '../../..');
@@ -66,6 +66,7 @@ const assign = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  sessionStorage.clear();
   cfg.telegramLogin = true;
 });
 
@@ -86,6 +87,53 @@ describe('«Увійти через Telegram» — the start', () => {
     expect(pending?.secret).toMatch(/^[0-9a-f]{64}$/);
     expect(authApi.telegramStart).toHaveBeenCalledWith(await sha256Hex(pending!.secret));
     expect(assign).toHaveBeenCalledWith('https://oauth.telegram.org/auth?state=s');
+  });
+
+  it('takes a waiting service-worker update before leaving, so the NEW worker meets the return', async () => {
+    vi.mocked(authApi.telegramStart).mockResolvedValue('https://oauth.telegram.org/auth?state=s');
+    const listeners: (() => void)[] = [];
+    const waiting = { postMessage: vi.fn(() => listeners.forEach((l) => l())) };
+    const realSw = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        getRegistration: () => Promise.resolve({ waiting }),
+        addEventListener: (_: string, l: () => void) => listeners.push(l),
+      },
+    });
+    const real = window.location;
+    let resumeAtLeave: string | null = 'unset';
+    Object.defineProperty(window, 'location', { configurable: true, value: { assign: () => {
+      resumeAtLeave = sessionStorage.getItem('majstr.telegramLogin.resume');
+    } } });
+    try {
+      await beginTelegramLogin('LOGIN', '/projects');
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: real });
+      if (realSw) Object.defineProperty(navigator, 'serviceWorker', realSw);
+      else Reflect.deleteProperty(navigator, 'serviceWorker');
+    }
+    expect(waiting.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    // Left for Telegram itself — so a reload must not start it a second time.
+    expect(resumeAtLeave).toBeNull();
+  });
+
+  it('after the reload the switch caused, it carries on to Telegram by itself — once, and only when fresh', async () => {
+    vi.mocked(authApi.telegramStart).mockResolvedValue('https://oauth.telegram.org/auth?state=s');
+    const real = window.location;
+    Object.defineProperty(window, 'location', { configurable: true, value: { assign } });
+    try {
+      sessionStorage.setItem('majstr.telegramLogin.resume', JSON.stringify({ mode: 'LOGIN', returnTo: '/', at: Date.now() - 2 * 60 * 1000 }));
+      resumeTelegramLoginAfterUpdate();
+      expect(authApi.telegramStart).not.toHaveBeenCalled();
+
+      sessionStorage.setItem('majstr.telegramLogin.resume', JSON.stringify({ mode: 'LOGIN', returnTo: '/', at: Date.now() }));
+      resumeTelegramLoginAfterUpdate();
+      await waitFor(() => expect(assign).toHaveBeenCalledWith('https://oauth.telegram.org/auth?state=s'));
+      expect(sessionStorage.getItem('majstr.telegramLogin.resume')).toBeNull();
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: real });
+    }
   });
 
   it('is a button only while switched on', () => {

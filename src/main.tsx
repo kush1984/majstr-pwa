@@ -97,6 +97,16 @@ const queryClient = new QueryClient({
 // Wire the offline outbox: register entity handlers + auto-flush queued writes on every reconnect.
 initOutbox(queryClient);
 
+// A Telegram sign-in that took a waiting service-worker update reloaded the page — carry on to Telegram
+// (telegramLogin.ts). The module loads only when there is something to resume.
+try {
+  if (sessionStorage.getItem('majstr.telegramLogin.resume')) {
+    void import('@/features/auth/telegramLogin.ts').then((m) => m.resumeTelegramLoginAfterUpdate());
+  }
+} catch {
+  // No storage: nothing was marked.
+}
+
 // Service worker registration. A new build's SW installs and waits; instead of
 // reloading silently (which would drop unsaved form input), we surface a banner
 // («нова версія — оновити») and let the master reload when ready.

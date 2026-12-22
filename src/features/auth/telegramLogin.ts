@@ -62,15 +62,75 @@ export function clearPendingTelegramLogin(): void {
   }
 }
 
+/** «Carry on to Telegram after the reload» — this tab only, for a minute. */
+const RESUME_KEY = 'majstr.telegramLogin.resume';
+const RESUME_TTL_MS = 60 * 1000;
+/** How long the switch to a waiting worker may take before the sign-in goes on without it. */
+const SWITCH_WAIT_MS = 3000;
+
+/**
+ * A newer service worker waiting for the «Оновити» banner would NOT answer the return from Telegram — the old
+ * one would, and before 1.116.3 that answer was Chrome's ERR_FAILED on Android. So a sign-in takes the waiting
+ * update first. The switch usually reloads the page (main.tsx's registerSW does that on `controlling`) — then
+ * `resumeTelegramLoginAfterUpdate` carries on; if the page lives on, the sign-in simply continues. The resume
+ * mark is dropped right before the tab leaves for Telegram, so the two never both run.
+ */
+async function takeWaitingUpdate(mode: TelegramLoginMode, returnTo: string): Promise<void> {
+  try {
+    const waiting = (await navigator.serviceWorker?.getRegistration())?.waiting;
+    if (!waiting) return;
+    sessionStorage.setItem(RESUME_KEY, JSON.stringify({ mode, returnTo, at: Date.now() }));
+    await new Promise<void>((resolve) => {
+      navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), { once: true });
+      waiting.postMessage({ type: 'SKIP_WAITING' });
+      window.setTimeout(resolve, SWITCH_WAIT_MS);
+    });
+  } catch {
+    // No worker API, no storage: the sign-in goes on with the worker it has.
+  }
+}
+
+function dropResumeMark(): void {
+  try {
+    sessionStorage.removeItem(RESUME_KEY);
+  } catch {
+    // Nothing was marked.
+  }
+}
+
+/** On boot: a sign-in that took a waiting update goes on to Telegram by itself. */
+export function resumeTelegramLoginAfterUpdate(): void {
+  try {
+    const raw = sessionStorage.getItem(RESUME_KEY);
+    if (!raw) return;
+    sessionStorage.removeItem(RESUME_KEY);
+    const r = JSON.parse(raw) as { mode?: unknown; returnTo?: unknown; at?: unknown };
+    if ((r.mode !== 'LOGIN' && r.mode !== 'LINK') || typeof r.returnTo !== 'string' || typeof r.at !== 'number'
+      || Date.now() - r.at > RESUME_TTL_MS) return;
+    void beginTelegramLogin(r.mode, r.returnTo).catch(() => {
+      // He is on the sign-in page; the button is there to tap again.
+    });
+  } catch {
+    // Nothing to resume.
+  }
+}
+
 /**
  * Starts it: the secret into this browser, its hash to the server, this tab to Telegram. A blocked
  * localStorage would make the callback fail later, so it fails here instead, before leaving.
  */
 export async function beginTelegramLogin(mode: TelegramLoginMode, returnTo: string): Promise<void> {
-  const secret = newSecret();
-  const pending = { secret, mode, returnTo, at: Date.now() };
-  localStorage.setItem(KEY, JSON.stringify(pending));
-  const hash = await sha256Hex(secret);
-  const url = mode === 'LINK' ? await authApi.telegramLinkStart(hash) : await authApi.telegramStart(hash);
-  window.location.assign(url);
+  await takeWaitingUpdate(mode, returnTo);
+  try {
+    const secret = newSecret();
+    const pending = { secret, mode, returnTo, at: Date.now() };
+    localStorage.setItem(KEY, JSON.stringify(pending));
+    const hash = await sha256Hex(secret);
+    const url = mode === 'LINK' ? await authApi.telegramLinkStart(hash) : await authApi.telegramStart(hash);
+    dropResumeMark();
+    window.location.assign(url);
+  } finally {
+    // A failed start must not carry on by itself at the next boot.
+    dropResumeMark();
+  }
 }
