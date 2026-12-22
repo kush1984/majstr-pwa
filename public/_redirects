@@ -22,6 +22,11 @@
 /liga                  /?ref=liga&utm_source=liga     301
 /liga/                 /?ref=liga&utm_source=liga     301
 
+# Addresses bots keep asking for (seen in the logs): permanent redirects to what exists, not a 404 each time.
+/about                 /                              301
+/sitemaps.xml          /sitemap.xml                   301
+/sitemap.txt           /sitemap.xml                   301
+
 /login                 /               200
 /register              /               200
 /verify-email          /               200

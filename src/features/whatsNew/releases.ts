@@ -23,6 +23,8 @@ export interface Release {
 }
 
 export const RELEASES: Release[] = [
+  { version: '1.116.2', technical: true },
+
   { version: '1.116.1', technical: true },
 
   { version: '1.116.0', items: [{ id: 'telegramLogin', to: '/profile' }] },

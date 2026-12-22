@@ -43,6 +43,13 @@ describe('public/_redirects — the app routes are served, nothing else is', () 
     expect(redirects).toMatch(/^\/liga\/\s+\/\?ref=liga&utm_source=liga\s+301$/m);
   });
 
+  it('sends the addresses bots ask for to what exists, permanently', () => {
+    const text = redirects.replace(/\r\n/g, '\n');
+    expect(text).toMatch(/^\/about\s+\/\s+301$/m);
+    expect(text).toMatch(/^\/sitemaps\.xml\s+\/sitemap\.xml\s+301$/m);
+    expect(text).toMatch(/^\/sitemap\.txt\s+\/sitemap\.xml\s+301$/m);
+  });
+
   it('ships a real not-found page that is never indexed', () => {
     expect(read('public/404.html')).toContain('<meta name="robots" content="noindex" />');
   });
