@@ -36,6 +36,7 @@ import { TelegramSignIn } from './TelegramSignIn.tsx';
 import { TelegramCallbackPage } from './TelegramCallbackPage.tsx';
 import { TelegramLoginRow } from '@/features/profile/TelegramLoginRow.tsx';
 import { beginTelegramLogin, readPendingTelegramLogin, sha256Hex } from './telegramLogin.ts';
+import { withoutRedirectFlag } from '@/lib/swResponse.ts';
 
 const root = path.resolve(__dirname, '../../..');
 const read = (file: string) => readFileSync(path.join(root, file), 'utf8');
@@ -56,7 +57,7 @@ function wrap(node: ReactNode, url = '/') {
 
 /** The browser coming back from Telegram to the callback, this tab having started the sign-in. */
 function comeBack(search: string, pending: object | null) {
-  if (pending) sessionStorage.setItem('majstr.telegramLogin', JSON.stringify(pending));
+  if (pending) localStorage.setItem('majstr.telegramLogin', JSON.stringify({ at: Date.now(), ...pending }));
   window.history.replaceState(null, '', `/auth/telegram/callback${search}`);
 }
 
@@ -64,7 +65,7 @@ const assign = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
-  sessionStorage.clear();
+  localStorage.clear();
   cfg.telegramLogin = true;
 });
 
@@ -183,11 +184,44 @@ describe('Profile → «Вхід через Telegram»', () => {
 });
 
 describe('the callback route reaches the app', () => {
-  it('is listed for Cloudflare and served by the service worker as the app (not denied)', () => {
+  it('is served by Cloudflare, never by the service worker — with or without its query', () => {
+    // Android, 2026-12-22: the worker's answer to the cross-site return from Telegram showed ERR_FAILED.
     expect(read('public/_redirects')).toMatch(/^\/auth\/telegram\/callback\s+\/\s+200$/m);
     const sw = read('src/sw.ts');
     const literal = /const NAVIGATION_DENYLIST = \[([^\]]*)\];/.exec(sw)?.[1] ?? '';
     const denylist = [...literal.matchAll(/\/((?:\\\/|[^/,])+)\//g)].map((m) => new RegExp(m[1]));
-    expect(denylist.some((re) => re.test('/auth/telegram/callback'))).toBe(false);
+    // Workbox tests the denylist against pathname + search.
+    for (const url of ['/auth/telegram/callback', '/auth/telegram/callback?code=6RCRFfd_x&state=f5ZR3JP_y']) {
+      expect(denylist.some((re) => re.test(url)), url).toBe(true);
+    }
+    expect(denylist.some((re) => re.test('/projects/123'))).toBe(false);
+  });
+
+  it('every app-shell answer from the worker drops the redirected flag Chrome refuses on a navigation', async () => {
+    expect(read('src/sw.ts')).toContain('withoutRedirectFlag(await appShell(options))');
+    const plain = new Response('<html>', { status: 200 });
+    expect(withoutRedirectFlag(plain)).toBe(plain);
+    const redirected = new Response('<html>', { status: 200, headers: { 'content-type': 'text/html' } });
+    Object.defineProperty(redirected, 'redirected', { value: true });
+    const copy = withoutRedirectFlag(redirected);
+    expect(copy.redirected).toBe(false);
+    expect(copy.status).toBe(200);
+    expect(copy.headers.get('content-type')).toBe('text/html');
+    expect(await copy.text()).toBe('<html>');
+  });
+});
+
+describe('the pending sign-in', () => {
+  it('lives in localStorage, so a return that opens in the installed app or a new tab still finds it', () => {
+    localStorage.setItem('majstr.telegramLogin',
+      JSON.stringify({ secret: 's', mode: 'LOGIN', returnTo: '/', at: Date.now() }));
+    expect(readPendingTelegramLogin()?.secret).toBe('s');
+  });
+
+  it('is gone after ten minutes, as the server forgets the start', () => {
+    localStorage.setItem('majstr.telegramLogin',
+      JSON.stringify({ secret: 's', mode: 'LOGIN', returnTo: '/', at: Date.now() - 11 * 60 * 1000 }));
+    expect(readPendingTelegramLogin()).toBeNull();
+    expect(localStorage.getItem('majstr.telegramLogin')).toBeNull();
   });
 });

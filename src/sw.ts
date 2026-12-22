@@ -15,6 +15,7 @@
 
 import { createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
+import { withoutRedirectFlag } from './lib/swResponse.ts';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -40,9 +41,13 @@ precacheAndRoute(self.__WB_MANIFEST);
  * he would land on the landing page instead of the calculator he searched for. A new calculator page
  * goes here in the same commit as its vite input (seoPages.test.ts reads this list as text — no
  * comments inside it). `/laser-test` is the laser meter diagnostic page, a file in `public/`.
+ * `/auth/` (the Telegram sign-in return, arriving by a cross-site redirect from oauth.telegram.org) always
+ * goes to the network: it needs the network anyway, and a worker answer there showed Chrome's ERR_FAILED on
+ * Android (2026-12-22) — Cloudflare's `_redirects` serves the app document for it.
  */
 const NAVIGATION_DENYLIST = [
   /^\/api\//,
+  /^\/auth\//,
   /^\/kalkulyator-plytky/,
   /^\/kalkulyator-gipsokartonu/,
   /^\/kalkulyator-shtukaturky/,
@@ -57,8 +62,13 @@ const NAVIGATION_DENYLIST = [
   /^\/laser-test/,
 ];
 
+// The precached shell, re-wrapped without a `redirected` flag (src/lib/swResponse.ts says why).
+const appShell = createHandlerBoundToURL('index.html');
+
 registerRoute(
-  new NavigationRoute(createHandlerBoundToURL('index.html'), { denylist: NAVIGATION_DENYLIST }),
+  new NavigationRoute(async (options) => withoutRedirectFlag(await appShell(options)), {
+    denylist: NAVIGATION_DENYLIST,
+  }),
 );
 
 // ---------- push ----------
