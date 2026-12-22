@@ -30,9 +30,18 @@ export function pushEvent<N extends GtmName>(
   try {
     const layer = (window as WithDataLayer).dataLayer;
     if (!Array.isArray(layer)) return;
-    layer.push({ event: name, ...(params[0] ?? {}) });
+    layer.push({ event: name, ...(params[0] ?? {}), ...(isInternal() ? { traffic_type: 'internal' } : {}) });
   } catch {
     // Analytics never breaks the app.
+  }
+}
+
+/** The owner's own devices (`/?internal=1`, set by public/gtm-init.js): every push says so. */
+export function isInternal(): boolean {
+  try {
+    return localStorage.getItem('majstr.internal') === '1';
+  } catch {
+    return false;
   }
 }
 

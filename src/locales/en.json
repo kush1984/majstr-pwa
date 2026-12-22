@@ -76,7 +76,7 @@
       },
       "hero": {
         "badge": "Renovation estimate app — on your phone",
-        "titleBefore": "An estimate for the client ",
+        "titleBefore": "An online estimate for the client ",
         "titleAccent": "in 5 minutes",
         "titleAfter": " — right on site",
         "lede": "Pick a template, enter the measurements — and the estimate is ready. The client signs it on the phone before the work starts, so later there is no «that is not what we agreed».",
@@ -273,6 +273,8 @@
     "footerLiga": "League of Masters of Ukraine",
     "footerCalcs": "Calculators",
     "footerSamples": "Sample documents",
+    "footerTrades": "Estimate by trade",
+    "footerProgram": "Estimating software",
     "footerPartners": "Partners",
     "footerYoutube": "Majstr on YouTube",
     "footerTelegram": "Majstr on Telegram",

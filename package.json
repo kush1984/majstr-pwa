@@ -1,7 +1,7 @@
 {
   "name": "majstr-pwa",
   "private": true,
-  "version": "1.115.0",
+  "version": "1.115.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,7 +16,9 @@
     "og:images": "node scripts/og-images.ts",
     "youtube:assets": "node scripts/youtube-assets.ts",
     "seo:snapshot": "node scripts/seo-snapshot.ts",
-    "seo:check": "node scripts/seo-snapshot.ts --check",
+    "seo:check": "node scripts/seo-snapshot.ts --check && node scripts/seo-trade-snapshot.ts --check",
+    "seo:trade-snapshot": "node scripts/seo-trade-snapshot.ts",
+    "seo:trades": "node scripts/seo-trade-pages.ts",
     "samples:json": "node scripts/sample-docs.ts",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",

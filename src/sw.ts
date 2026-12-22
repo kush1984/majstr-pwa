@@ -52,6 +52,8 @@ const NAVIGATION_DENYLIST = [
   /^\/kalkulyator-ploshchi-stin/,
   /^\/zrazok-koshtorysu/,
   /^\/zrazok-akta/,
+  /^\/programa-dlya-koshtorysu/,
+  /^\/koshtorys\//,
   /^\/laser-test/,
 ];
 

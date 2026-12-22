@@ -215,7 +215,19 @@ describe('LandingPage — the 2026-12-16 page (LANDING_V2)', () => {
     expect(document.querySelector('[data-track="how:register"]')).toBeNull();
     expect(document.querySelector('img[src*="card-master"], img[src*="card-brigadir"], img[src*="card-client"]')).toBeNull();
     // The badge stays: it says what the product is, the H1 what it gives.
-    expect(screen.getByText('Програма для кошторису на ремонт — з телефона')).toBeTruthy();
+    expect(screen.getByText('Програма для кошторису ремонту — з телефона')).toBeTruthy();
+  });
+
+  it('the search phrases are verbatim: «програма для кошторису ремонту», «кошторис онлайн», «з телефона» (SEO 2026-12-22)', () => {
+    renderLanding();
+    const h1 = document.querySelector('h1')?.textContent?.replace(/\s+/g, ' ').trim();
+    expect(h1).toBe("Кошторис онлайн для клієнта за 5 хвилин — просто на об'єкті");
+    const html = indexHtml();
+    expect(html).toContain('<title>Програма для кошторису ремонту з телефона — кошторис онлайн | Majstr (Майстер Про)</title>');
+    const description = /name="description"\s+content="([^"]+)"/.exec(html)?.[1] ?? '';
+    expect(description).toContain('Програма для кошторису ремонту');
+    expect(description).toContain('кошторис онлайн');
+    expect(description.length).toBeLessThanOrEqual(160);
   });
 
   it('the Organization structured data names the same live profiles the footer links', () => {

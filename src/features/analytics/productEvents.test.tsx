@@ -1,4 +1,7 @@
 import type { ReactNode } from 'react';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -10,6 +13,7 @@ import { ME_QUERY_KEY } from '@/features/auth/useMe.ts';
 import { PLAN_LIMITS_KEY } from '@/features/plan/usePlanLimits.ts';
 import { useCreateEstimate } from '@/features/estimate/useEstimate.ts';
 import { useRegister } from '@/features/auth/useRegister.ts';
+import { useLogin } from '@/features/auth/useLogin.ts';
 import { BillingReturnPage } from '@/features/billing/BillingReturnPage.tsx';
 import { clearOutbox, flushOutbox, listOutbox } from '@/lib/outbox/outbox.ts';
 import { initOutbox } from '@/lib/outbox/init.ts';
@@ -99,6 +103,90 @@ describe('sign_up', () => {
 
     expect(win.dataLayer).toEqual([{ event: 'sign_up', method: 'email' }]);
     expect(JSON.stringify(win.dataLayer)).not.toMatch(/petro|u-new/);
+  });
+});
+
+describe('sign_up — the same account never counts twice', () => {
+  it('a /register that renders again and replays its success pushes one', async () => {
+    const auth = { accessToken: 'a', refreshToken: 'r', tokenType: 'Bearer', expiresInSeconds: 900,
+      user: aUser({ id: 'u-twice' }) } as AuthResponse;
+    vi.spyOn(authApi, 'register').mockResolvedValue(auth);
+    for (let i = 0; i < 2; i++) {
+      const { wrapper } = client();
+      const { result, unmount } = renderHook(() => useRegister(), { wrapper });
+      await act(async () => { await result.current.mutateAsync({ email: 'x@example.com', password: 'x' } as never); });
+      unmount();
+    }
+    // A reload of the page drops the in-memory half; the device latch still holds.
+    resetGtmLatchForTests();
+    signedUp('u-twice', 'email');
+    expect(events()).toEqual(['sign_up']);
+  });
+
+  it('coming back from Google: a returning account is no sign-up, a new one is one, however often', () => {
+    // GoogleSignIn calls signedUp only for newAccount === true — a returning master never reaches it.
+    signedUp('g-new', 'google');
+    signedUp('g-new', 'google');
+    resetGtmLatchForTests();
+    signedUp('g-new', 'google');
+    expect(win.dataLayer).toEqual([{ event: 'sign_up', method: 'google' }]);
+  });
+});
+
+describe('sign_up comes only from the answer that CREATED the account', () => {
+  it('the same account on a second device: signing in, opening the app, reading /me — 0 events', async () => {
+    // A fresh device: no latch, no memory.
+    localStorage.clear();
+    resetGtmLatchForTests();
+    const auth = { accessToken: 'a', refreshToken: 'r', tokenType: 'Bearer', expiresInSeconds: 900,
+      user: aUser({ id: 'u-existing' }) } as AuthResponse;
+    vi.spyOn(authApi, 'login').mockResolvedValue(auth);
+    vi.spyOn(authApi, 'me').mockResolvedValue(auth.user);
+    const { wrapper } = client();
+    const { result } = renderHook(() => useLogin(), { wrapper });
+    await act(async () => { await result.current.mutateAsync({ email: 'x@example.com', password: 'x' }); });
+    await authApi.me();
+
+    expect(events()).toEqual([]);
+  });
+
+  it('Google returning an account that already existed (newAccount false) pushes nothing', async () => {
+    const google = readFileSync(path.resolve(__dirname, '../auth/GoogleSignIn.tsx'), 'utf8');
+    // The one call site, guarded by the server's word — no other door in the app calls signedUp.
+    expect(google).toContain("if (data.newAccount === true) signedUp(data.user.id, 'google');");
+    const doors = ['../auth/useRegister.ts', '../auth/GoogleSignIn.tsx'];
+    for (const door of doors) expect(readFileSync(path.resolve(__dirname, door), 'utf8')).toContain('signedUp(');
+  });
+});
+
+describe('internal traffic (/?internal=1)', () => {
+  it('while this browser is marked, every push says traffic_type internal; unmarked, nothing changes', () => {
+    localStorage.setItem('majstr.internal', '1');
+    pushEvent('estimate_sent');
+    localStorage.removeItem('majstr.internal');
+    pushEvent('estimate_sent');
+    expect(win.dataLayer).toEqual([
+      { event: 'estimate_sent', traffic_type: 'internal' },
+      { event: 'estimate_sent' },
+    ]);
+  });
+
+  it('public/gtm-init.js marks with ?internal=1, unmarks with ?internal=0, and says it before gtm.js', () => {
+    const src = readFileSync(path.resolve(__dirname, '../../../public/gtm-init.js'), 'utf8');
+    const run = (search: string) => {
+      const fakeWindow: { dataLayer?: Layer } = {};
+      const fakeDocument = { createElement: () => ({}), head: { appendChild: () => undefined } };
+      vm.runInNewContext(src, {
+        location: { hostname: 'majstr.pro', search }, window: fakeWindow, document: fakeDocument, localStorage,
+        URLSearchParams,
+      });
+      return fakeWindow.dataLayer ?? [];
+    };
+    expect(run('?internal=1')[0]).toEqual({ traffic_type: 'internal' });
+    expect(localStorage.getItem('majstr.internal')).toBe('1');
+    expect(run('')[0]).toEqual({ traffic_type: 'internal' });
+    expect(run('?internal=0')[0]).toMatchObject({ event: 'gtm.js' });
+    expect(localStorage.getItem('majstr.internal')).toBeNull();
   });
 });
 

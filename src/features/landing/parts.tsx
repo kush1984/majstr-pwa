@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { routes } from '@/lib/config.ts';
 import { config } from '@/lib/config.ts';
 import type { PublicAppReview, PublicAppReviewSummary } from '@/api/types.ts';
+import { TRADE_PAGES } from '@/seo/tradePages.ts';
 
 /**
  * What both landings share (LandingPage.tsx switches between them by `LANDING_V2`): the nav, the phone
@@ -496,7 +497,7 @@ export function LandingFooter() {
   const heading = 'mb-1 text-sm font-bold text-landing-ink';
   return (
     <footer className="border-t border-landing-line/60 bg-landing-paper/40 px-4 pt-10 sm:px-6">
-      <div className="mx-auto grid max-w-[1160px] gap-8 text-sm sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+      <div className="mx-auto grid max-w-[1160px] gap-8 text-sm sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]">
         <div className="sm:col-span-2 lg:col-span-1">
           <Wordmark />
           {/* How people search for it in Cyrillic («майстер про») — said once, here, not in the copy above. */}
@@ -577,6 +578,18 @@ export function LandingFooter() {
             <li><a href="/kalkulyator-betonu" className={link}>{t('landing.footerCalcConcrete')}</a></li>
             <li><a href="/kalkulyator-gazobloku" className={link}>{t('landing.footerCalcGasBlock')}</a></li>
             <li><a href="/kalkulyator-ploshchi-stin" className={link}>{t('landing.footerCalcWallArea')}</a></li>
+          </ul>
+        </nav>
+
+        {/* The program page and the trade pages are Ukrainian static pages (iteration-seo-pages) — their
+            names come from the same list that generates them, in either language of the landing. */}
+        <nav aria-label={t('landing.footerTrades')}>
+          <p className={heading}>{t('landing.footerTrades')}</p>
+          <ul>
+            <li><a href="/programa-dlya-koshtorysu" className={link}>{t('landing.footerProgram')}</a></li>
+            {TRADE_PAGES.map((p) => (
+              <li key={p.slug}><a href={`/koshtorys/${p.slug}`} className={link}>{p.label}</a></li>
+            ))}
           </ul>
         </nav>
 

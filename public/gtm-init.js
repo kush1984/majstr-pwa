@@ -9,6 +9,17 @@
   // The container's standard bootstrap. The app pushes its product events into this same array
   // (src/lib/gtm.ts) — and only here, since nothing else creates it.
   window.dataLayer = window.dataLayer || [];
+  // Internal traffic (the owner's own devices): /?internal=1 marks this browser, /?internal=0 unmarks it.
+  // While marked, the first push says traffic_type: 'internal' — before gtm.js, so GA4's own page_view carries
+  // it too — and src/lib/gtm.ts adds it to every product event. Nothing else changes.
+  try {
+    var flag = new URLSearchParams(location.search).get('internal');
+    if (flag === '1') localStorage.setItem('majstr.internal', '1');
+    if (flag === '0') localStorage.removeItem('majstr.internal');
+    if (localStorage.getItem('majstr.internal') === '1') window.dataLayer.push({ traffic_type: 'internal' });
+  } catch {
+    // No storage: nothing is marked.
+  }
   window.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
   var s = document.createElement('script');
   s.async = true;

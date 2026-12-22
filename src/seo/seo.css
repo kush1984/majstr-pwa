@@ -229,6 +229,14 @@ input:not([type='button']):not([type='checkbox']):not([type='radio']):not([type=
 .seo-checklist li { margin: 6px 0; }
 .seo-faq h3 { font-size: 17px; margin: 18px 0 4px; }
 .seo-faq p { margin: 0; }
+/* Cross-links between the trade pages: wrap as chips on a phone, never a long column. */
+.seo-links { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.seo-links a { display: inline-block; padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; color: inherit; }
+/* The trade pages' works table: the name takes the width, the unit stays narrow. */
+.seo-table-works tbody th { width: auto; }
+@media (min-width: 521px) { .seo-table-works td { width: 1%; white-space: nowrap; } }
+/* Real app screens on the /programa-dlya-koshtorysu steps. */
+.seo-shot { display: block; width: 100%; max-width: 260px; height: auto; margin: 12px 0 4px; border-radius: 16px; border: 1px solid var(--line); }
 
 /* The sample act: the parties, the two parts (works / additional works), the totals and the signatures. */
 .seo-doc-part { font-size: 14px; text-transform: uppercase; letter-spacing: 0.03em; margin: 16px 0 4px; }

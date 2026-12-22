@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { TRADE_PAGES, isTradeWork, pickPositions } from './tradePages.ts';
+import { renderTradePage, tradeTitle, tradeUrl, type TradeSnapshotEntry } from './tradePageHtml.ts';
+
+// The «Кошторис … робіт» pages and /programa-dlya-koshtorysu (iteration-seo-pages): generated, never edited by
+// hand; every question shown is the FAQPage's word for word; each page is wired into the build, the service
+// worker's denylist and the sitemap, and the pages link each other.
+
+const root = path.resolve(__dirname, '..', '..');
+const read = (file: string) => readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
+const snapshot = JSON.parse(read('src/seo/trade-snapshot.json')) as { trades: TradeSnapshotEntry[] };
+const PROGRAM = 'programa-dlya-koshtorysu.html';
+
+interface LdBlock {
+  '@type': string;
+  mainEntity?: { name: string; acceptedAnswer: { text: string } }[];
+}
+
+function faqParity(html: string) {
+  const blocks = [...html.matchAll(/<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/g)]
+    .map((m) => JSON.parse(m[1]) as LdBlock);
+  expect(blocks.map((b) => b['@type'])).toEqual(['WebPage', 'BreadcrumbList', 'FAQPage']);
+  const faq = /<div class="seo-faq">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? '';
+  const unescape = (s: string) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const shown = [...faq.matchAll(/<h3>([\s\S]*?)<\/h3>\s*<p>([\s\S]*?)<\/p>/g)].map((m) => [unescape(m[1]), unescape(m[2])]);
+  const claimed = (blocks[2].mainEntity ?? []).map((q) => [q.name, q.acceptedAnswer.text]);
+  expect(shown.length).toBeGreaterThanOrEqual(3);
+  expect(claimed).toEqual(shown);
+}
+
+describe.each(TRADE_PAGES)('koshtorys/$slug.html', (page) => {
+  const file = `koshtorys/${page.slug}.html`;
+  const entry = snapshot.trades.find((t) => t.trade === page.trade);
+
+  it('is exactly what the generator writes from the snapshot — run npm run seo:trades after any change', () => {
+    expect(entry, `${page.trade} missing from trade-snapshot.json`).toBeDefined();
+    expect(read(file)).toBe(renderTradePage(page, entry!));
+  });
+
+  it('follows the title pattern, has its own canonical and the FAQ the JSON-LD claims', () => {
+    const html = read(file);
+    expect(tradeTitle(page)).toMatch(/^Кошторис .+ з телефона — Majstr$/);
+    expect(html).toContain(`<title>${tradeTitle(page)}</title>`);
+    expect(html).toContain(`<link rel="canonical" href="${tradeUrl(page)}" />`);
+    faqParity(html);
+  });
+
+  it('lists 15–25 library works, none of them a price, and the bundle only where the library ships one', () => {
+    expect(entry!.rows.length).toBeGreaterThanOrEqual(15);
+    expect(entry!.rows.length).toBeLessThanOrEqual(25);
+    expect(entry!.rows.every(isTradeWork)).toBe(true);
+    const table = /<table class="seo-table">([\s\S]*?)<\/table>/.exec(read(file))?.[1] ?? '';
+    expect(table).not.toMatch(/₴|грн/);
+    expect(entry!.bundle == null).toBe(page.bundle == null);
+  });
+
+  it('links every other trade page and the program page', () => {
+    const html = read(file);
+    for (const other of TRADE_PAGES) {
+      if (other.slug !== page.slug) expect(html).toContain(`href="/koshtorys/${other.slug}"`);
+    }
+    expect(html).toContain('href="/programa-dlya-koshtorysu"');
+    for (const c of page.calculators) expect(existsSync(path.join(root, `${c.href.slice(1)}.html`)), c.href).toBe(true);
+  });
+});
+
+describe(PROGRAM, () => {
+  it('carries the query in its title and H1, and the FAQ the JSON-LD claims', () => {
+    const html = read(PROGRAM);
+    expect(html).toContain('<title>Програма для кошторису ремонту — онлайн, з телефона | Majstr</title>');
+    expect(html).toContain('<h1>Програма для кошторису ремонту — онлайн, з телефона</h1>');
+    expect(html).toContain('<link rel="canonical" href="https://majstr.pro/programa-dlya-koshtorysu" />');
+    faqParity(html);
+  });
+
+  it('shows real app screens that exist, and links every trade page, both samples and the calculators', () => {
+    const html = read(PROGRAM);
+    const shots = [...html.matchAll(/<img class="seo-shot" src="([^"]+)"/g)].map((m) => m[1]);
+    expect(shots.length).toBeGreaterThanOrEqual(4);
+    for (const src of shots) expect(existsSync(path.join(root, 'public', src)), src).toBe(true);
+    for (const page of TRADE_PAGES) expect(html).toContain(`href="/koshtorys/${page.slug}"`);
+    for (const href of ['/zrazok-koshtorysu', '/zrazok-akta', '/kalkulyator-plytky', '/kalkulyator-betonu']) {
+      expect(html).toContain(`href="${href}"`);
+    }
+  });
+});
+
+describe('wiring', () => {
+  it('every page is a build input, outside the app shell, and in the sitemap', () => {
+    const vite = read('vite.config.ts');
+    const sw = read('src/sw.ts');
+    const sitemap = read('public/sitemap.xml');
+    expect(vite).toContain("'programa-dlya-koshtorysu': path.resolve(__dirname, 'programa-dlya-koshtorysu.html')");
+    expect(vite).toContain('TRADE_PAGES.map');
+    expect(sw).toContain('/^\\/programa-dlya-koshtorysu/,');
+    expect(sw).toContain('/^\\/koshtorys\\//,');
+    expect(sitemap).toContain('<loc>https://majstr.pro/programa-dlya-koshtorysu</loc>');
+    for (const page of TRADE_PAGES) expect(sitemap).toContain(`<loc>${tradeUrl(page)}</loc>`);
+  });
+
+  it('pickPositions takes the categories in turn, skips the shared rows and stops at the size', () => {
+    const rows = [
+      { category: 'A', name: 'a1', unit: 'M2' }, { category: 'A', name: 'a2', unit: 'M2' },
+      { category: 'B', name: 'b1', unit: 'M2' }, { category: 'Організаційні послуги', name: 'x', unit: 'M3' },
+      { category: 'B', name: 'Фасування сміття в мішки', unit: 'M3' }, { category: 'C', name: 'c1', unit: 'PERCENT' },
+    ];
+    expect(pickPositions(rows, 3).map((r) => r.name)).toEqual(['a1', 'b1', 'a2']);
+  });
+});

@@ -35,3 +35,11 @@
 # gets a new name — so a year's immutable cache is safe and saves the repeat visit 1-2 MB.
 /video/*
   Cache-Control: public, max-age=31536000, immutable
+
+# The legal pages are the app's own index.html (one SPA document), so they carried the landing's title and
+# its canonical «/» — Google showed /privacy as a duplicate of the home page. They are not pages anyone
+# searches for: kept out of the index, still linked and crawlable (iteration-seo-pages).
+/privacy
+  X-Robots-Tag: noindex
+/oferta
+  X-Robots-Tag: noindex

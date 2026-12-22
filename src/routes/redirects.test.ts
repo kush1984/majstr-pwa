@@ -62,6 +62,18 @@ describe('public/sitemap.xml', () => {
       'https://majstr.pro/kalkulyator-ploshchi-stin',
       'https://majstr.pro/zrazok-koshtorysu',
       'https://majstr.pro/zrazok-akta',
+      'https://majstr.pro/programa-dlya-koshtorysu',
+      'https://majstr.pro/koshtorys/plytka',
+      'https://majstr.pro/koshtorys/elektryka',
+      'https://majstr.pro/koshtorys/santekhnika',
+      'https://majstr.pro/koshtorys/malyarni-roboty',
+      'https://majstr.pro/koshtorys/gipsokarton',
+      'https://majstr.pro/koshtorys/pidlogy',
+      'https://majstr.pro/koshtorys/demontazh',
+      'https://majstr.pro/koshtorys/budivelni-roboty',
+      'https://majstr.pro/koshtorys/dveri-vikna',
+      'https://majstr.pro/koshtorys/klimat',
+      'https://majstr.pro/koshtorys/metalokonstruktsii',
     ]);
     expect(read('index.html')).toContain('<link rel="canonical" href="https://majstr.pro/" />');
     expect(read('kalkulyator-plytky.html')).toContain('href="https://majstr.pro/kalkulyator-plytky"');
@@ -73,5 +85,15 @@ describe('public/sitemap.xml', () => {
     expect(read('kalkulyator-gazobloku.html')).toContain('<link rel="canonical" href="https://majstr.pro/kalkulyator-gazobloku" />');
     expect(read('kalkulyator-shtukaturky.html')).toContain('href="https://majstr.pro/kalkulyator-shtukaturky"');
     expect(read('kalkulyator-styazhky.html')).toContain('href="https://majstr.pro/kalkulyator-styazhky"');
+  });
+});
+
+describe('the legal pages stay out of the search index', () => {
+  it('/privacy and /oferta answer X-Robots-Tag: noindex — they are the landing document with its canonical', () => {
+    const headers = read('public/_headers');
+    for (const path of ['/privacy', '/oferta']) {
+      expect(headers, path).toMatch(new RegExp(`^${path}\n  X-Robots-Tag: noindex$`, 'm'));
+    }
+    expect(read('public/sitemap.xml')).not.toMatch(/privacy|oferta/);
   });
 });
