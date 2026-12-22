@@ -9,6 +9,8 @@ interface ImportMetaEnv {
   readonly VITE_SUPPORT_PHONE: string;
   readonly VITE_TELEGRAM_URL: string;
   readonly VITE_GOOGLE_CLIENT_ID?: string;
+  /** '1' = «Увійти через Telegram» is offered (the bot's Login Widget is set up). */
+  readonly VITE_TELEGRAM_LOGIN?: string;
   readonly VITE_CONCIERGE_URL: string;
   readonly VITE_POSTHOG_KEY: string;
   readonly VITE_POSTHOG_HOST: string;

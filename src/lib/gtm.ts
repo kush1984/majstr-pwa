@@ -11,7 +11,7 @@
  * and the Playwright suites have none, so every push there is a no-op. A push never throws.</p>
  */
 export type GtmEvent =
-  | { event: 'sign_up'; method: 'email' | 'google' }
+  | { event: 'sign_up'; method: 'email' | 'google' | 'telegram' }
   | { event: 'first_estimate' }
   | { event: 'estimate_sent' }
   | { event: 'purchase'; value: number; currency: 'UAH'; transaction_id: string };

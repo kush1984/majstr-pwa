@@ -12,6 +12,7 @@ import { toAppError } from '@/api/errors.ts';
 import { toast } from '@/hooks/useToast.ts';
 import { routes } from '@/lib/config.ts';
 import { GoogleSignIn } from './GoogleSignIn.tsx';
+import { TelegramSignIn } from './TelegramSignIn.tsx';
 import { afterLoginPath } from './afterLogin.ts';
 
 export function LoginPage() {
@@ -57,6 +58,7 @@ export function LoginPage() {
 
   return (
     <AuthShell title={t('auth.loginTitle')}>
+      <TelegramSignIn />
       <GoogleSignIn />
       <form noValidate onSubmit={onSubmit} className="space-y-4">
         <FormField label={t('common.email')} htmlFor="email" error={errors.email?.message}>

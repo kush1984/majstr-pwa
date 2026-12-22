@@ -39,6 +39,7 @@ import { initials } from '@/lib/format.ts';
 import { TRADE_EMOJI } from '@/lib/labels.ts';
 import { config, routes } from '@/lib/config.ts';
 import { TelegramRow } from '@/features/inbox/TelegramRow.tsx';
+import { TelegramLoginRow } from './TelegramLoginRow.tsx';
 import { useInstallApp } from '@/features/install/InstallApp.tsx';
 import type { Plan, UserResponse } from '@/api/types.ts';
 
@@ -327,6 +328,7 @@ export function ProfilePage() {
         />
         <PushRow />
         <TelegramRow />
+        <TelegramLoginRow />
         <OfflinePrefetchRow isPro={(me?.plan ?? 'FREE') !== 'FREE'} />
         <MenuRow
           icon="⚙️"

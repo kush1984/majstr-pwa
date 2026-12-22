@@ -189,6 +189,43 @@ export interface GoogleSignInRequest {
   entryPath?: string;
 }
 
+/** POST /api/auth/telegram/complete (and the profile's link) — what Telegram sent back to the callback. */
+export interface TelegramLoginCompleteRequest {
+  code: string;
+  state: string;
+  /** The tab's own secret; its SHA-256 went to /start. */
+  browserSecret: string;
+}
+
+/** A finished Telegram sign-in: `auth` when it opened an account, else `signupToken` for the email field. */
+export interface TelegramLoginResult {
+  auth?: AuthResponse | null;
+  signupToken?: string | null;
+  name?: string | null;
+}
+
+/** POST /api/auth/telegram/signup — a new master's one email field after Telegram. */
+export interface TelegramSignupRequest {
+  signupToken: string;
+  email: string;
+  ref?: string;
+  promoCode?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  referrerHost?: string;
+  entryPath?: string;
+}
+
+/** GET /api/profile/telegram-login — the profile's «Вхід через Telegram» row (V244). */
+export interface TelegramLoginStatus {
+  available: boolean;
+  linked: boolean;
+  username?: string | null;
+  /** False while Telegram is his only way in (no password of his own, no Google). */
+  canUnlink: boolean;
+}
+
 export interface RegisterRequest {
   email: string;
   password: string;

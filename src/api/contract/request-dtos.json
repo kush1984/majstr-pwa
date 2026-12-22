@@ -597,8 +597,27 @@
     "body": "string?",
     "done": "boolean?"
   },
+  "TelegramLoginCompleteRequest": {
+    "browserSecret": "string",
+    "code": "string",
+    "state": "string"
+  },
+  "TelegramLoginStartRequest": {
+    "browserHash": "string"
+  },
   "TelegramNotificationsRequest": {
     "enabled": "boolean"
+  },
+  "TelegramSignupRequest": {
+    "email": "string",
+    "entryPath": "string?",
+    "promoCode": "string?",
+    "ref": "string?",
+    "referrerHost": "string?",
+    "signupToken": "string",
+    "utmCampaign": "string?",
+    "utmMedium": "string?",
+    "utmSource": "string?"
   },
   "TemplateItemRequest": {
     "name": "string",

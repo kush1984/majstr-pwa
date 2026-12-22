@@ -90,7 +90,7 @@ describe('public/sitemap.xml', () => {
 
 describe('the legal pages stay out of the search index', () => {
   it('/privacy and /oferta answer X-Robots-Tag: noindex — they are the landing document with its canonical', () => {
-    const headers = read('public/_headers');
+    const headers = read('public/_headers').replace(/\r\n/g, '\n');
     for (const path of ['/privacy', '/oferta']) {
       expect(headers, path).toMatch(new RegExp(`^${path}\n  X-Robots-Tag: noindex$`, 'm'));
     }

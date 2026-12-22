@@ -181,7 +181,8 @@
             "unit": "M2"
           }
         ]
-      }
+      },
+      "example": null
     },
     {
       "trade": "ELECTRICAL",
@@ -360,7 +361,8 @@
             "unit": "M2"
           }
         ]
-      }
+      },
+      "example": null
     },
     {
       "trade": "PLUMBING",
@@ -599,7 +601,8 @@
             "unit": "M2"
           }
         ]
-      }
+      },
+      "example": null
     },
     {
       "trade": "PAINTER",
@@ -786,7 +789,8 @@
             "unit": "M2"
           }
         ]
-      }
+      },
+      "example": null
     },
     {
       "trade": "DRYWALL",
@@ -949,7 +953,8 @@
             "unit": "M2"
           }
         ]
-      }
+      },
+      "example": null
     },
     {
       "trade": "FLOORING",
@@ -1116,7 +1121,8 @@
             "unit": "M2"
           }
         ]
-      }
+      },
+      "example": null
     },
     {
       "trade": "DEMOLITION",
@@ -1307,7 +1313,8 @@
             "unit": "M2"
           }
         ]
-      }
+      },
+      "example": null
     },
     {
       "trade": "BUILDER",
@@ -1462,7 +1469,8 @@
             "unit": "PIECE"
           }
         ]
-      }
+      },
+      "example": null
     },
     {
       "trade": "DOORS_WINDOWS",
@@ -1569,7 +1577,49 @@
           "unit": "SET"
         }
       ],
-      "bundle": null
+      "bundle": null,
+      "example": [
+        {
+          "name": "Демонтаж віконного блоку",
+          "unit": "PIECE"
+        },
+        {
+          "name": "Монтаж вікон ПВХ",
+          "unit": "M2"
+        },
+        {
+          "name": "Монтаж відливів на вікна",
+          "unit": "LINEAR_METER"
+        },
+        {
+          "name": "Монтаж підвіконня ПВХ",
+          "unit": "LINEAR_METER"
+        },
+        {
+          "name": "Монтаж пластикових укосів",
+          "unit": "LINEAR_METER"
+        },
+        {
+          "name": "Демонтаж міжкімнатних дверей з коробкою",
+          "unit": "PIECE"
+        },
+        {
+          "name": "Встановлення міжкімнатних дверей",
+          "unit": "PIECE"
+        },
+        {
+          "name": "Встановлення доборів (комплект)",
+          "unit": "SET"
+        },
+        {
+          "name": "Встановлення лиштви",
+          "unit": "PIECE"
+        },
+        {
+          "name": "Врізка замка",
+          "unit": "PIECE"
+        }
+      ]
     },
     {
       "trade": "CLIMATE",
@@ -1676,7 +1726,29 @@
           "unit": "PIECE"
         }
       ],
-      "bundle": null
+      "bundle": null,
+      "example": [
+        {
+          "name": "Прокладання окремої лінії під кондиціонер з підключенням",
+          "unit": "PIECE"
+        },
+        {
+          "name": "Монтаж кондиціонера 7–12 тис. BTU",
+          "unit": "PIECE"
+        },
+        {
+          "name": "Монтаж канального вентилятора Ø100–160 мм",
+          "unit": "PIECE"
+        },
+        {
+          "name": "Монтаж круглого повітропроводу Ø до 200 мм",
+          "unit": "LINEAR_METER"
+        },
+        {
+          "name": "Монтаж вентиляційної решітки",
+          "unit": "PIECE"
+        }
+      ]
     },
     {
       "trade": "METAL",
@@ -1851,7 +1923,8 @@
             "unit": "PIECE"
           }
         ]
-      }
+      },
+      "example": null
     }
   ]
 }

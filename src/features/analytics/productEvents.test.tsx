@@ -154,7 +154,7 @@ describe('sign_up comes only from the answer that CREATED the account', () => {
     const google = readFileSync(path.resolve(__dirname, '../auth/GoogleSignIn.tsx'), 'utf8');
     // The one call site, guarded by the server's word — no other door in the app calls signedUp.
     expect(google).toContain("if (data.newAccount === true) signedUp(data.user.id, 'google');");
-    const doors = ['../auth/useRegister.ts', '../auth/GoogleSignIn.tsx'];
+    const doors = ['../auth/useRegister.ts', '../auth/GoogleSignIn.tsx', '../auth/TelegramCallbackPage.tsx'];
     for (const door of doors) expect(readFileSync(path.resolve(__dirname, door), 'utf8')).toContain('signedUp(');
   });
 });

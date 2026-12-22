@@ -17,6 +17,7 @@ import { getStoredFirstTouch, getStoredRef, getStoredUtm } from '@/lib/referral.
 import { sendVisit } from '@/lib/visit.ts';
 import { suggestEmail } from '@/lib/emailSuggestion.ts';
 import { GoogleSignIn } from './GoogleSignIn.tsx';
+import { TelegramSignIn } from './TelegramSignIn.tsx';
 
 const REGISTER_DRAFT = 'register';
 type RegisterDraft = Partial<Omit<RegisterFormValues, 'password'>>;
@@ -164,6 +165,7 @@ export function RegisterPage() {
 
   return (
     <AuthShell title={t('auth.registerTitle')}>
+      <TelegramSignIn />
       <GoogleSignIn />
       <form noValidate onSubmit={onSubmit} onInput={onFirstInput} onFocus={onFieldFocus} className="space-y-4">
         <FormField label={t('common.email')} htmlFor="email" required error={errors.email?.message}>

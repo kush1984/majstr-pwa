@@ -28,11 +28,17 @@ for (const page of TRADE_PAGES) {
   const catalog = (await res.json()) as Catalog;
   const bundle = page.bundle == null ? null : catalog.bundles.find((b) => b.name === page.bundle);
   if (page.bundle != null && !bundle) throw new Error(`${page.trade}: the library has no bundle «${page.bundle}»`);
+  const example = page.example?.names.map((name) => {
+    const hit = catalog.positions.find((p) => p.name === name);
+    if (!hit) throw new Error(`${page.trade}: the library has no position «${name}» (example)`);
+    return { name: hit.name, unit: hit.unit };
+  }) ?? null;
   out.push({
     trade: page.trade,
     total: catalog.positions.length,
     rows: pickPositions(catalog.positions).map((p) => ({ category: p.category, name: p.name, unit: p.unit })),
     bundle: bundle ? { name: bundle.name, steps: bundle.steps.map((s) => ({ name: s.name, unit: s.unit })) } : null,
+    example,
   });
 }
 

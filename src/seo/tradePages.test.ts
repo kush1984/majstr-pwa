@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { TRADE_PAGES, isTradeWork, pickPositions } from './tradePages.ts';
-import { renderTradePage, tradeTitle, tradeUrl, type TradeSnapshotEntry } from './tradePageHtml.ts';
+import { renderTradePage, tradeTitle, tradeUrl, worksCount, type TradeSnapshotEntry } from './tradePageHtml.ts';
 
 // The «Кошторис … робіт» pages and /programa-dlya-koshtorysu (iteration-seo-pages): generated, never edited by
 // hand; every question shown is the FAQPage's word for word; each page is wired into the build, the service
@@ -56,6 +56,14 @@ describe.each(TRADE_PAGES)('koshtorys/$slug.html', (page) => {
     expect(entry!.bundle == null).toBe(page.bundle == null);
   });
 
+  it('a trade without a bundle shows its typical job from the library instead, and its own questions', () => {
+    if (page.bundle != null) return;
+    expect(page.example, `${page.trade} needs an example`).toBeDefined();
+    expect(entry!.example?.map((e) => e.name)).toEqual(page.example!.names);
+    expect(page.faq?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(read(file)).toContain(`<h2>Приклад: «${page.example!.title}»</h2>`);
+  });
+
   it('links every other trade page and the program page', () => {
     const html = read(file);
     for (const other of TRADE_PAGES) {
@@ -87,6 +95,24 @@ describe(PROGRAM, () => {
   });
 });
 
+describe('worksCount — the count reads in Ukrainian', () => {
+  it.each([
+    [1, '1 робота'], [2, '2 роботи'], [5, '5 робіт'], [11, '11 робіт'], [21, '21 робота'],
+    [22, '22 роботи'], [182, '182 роботи'], [241, '241 робота'],
+  ])('%i → %s', (n, text) => {
+    expect(worksCount(n)).toBe(text);
+  });
+
+  it('no page prints a count in the wrong form', () => {
+    for (const page of TRADE_PAGES) {
+      const html = read(`koshtorys/${page.slug}.html`);
+      for (const m of html.matchAll(/(\d+) (робота|роботи|робіт)(?![а-яіїєґ])/g)) {
+        expect(`${m[1]} ${m[2]}`, page.slug).toBe(worksCount(Number(m[1])));
+      }
+    }
+  });
+});
+
 describe('wiring', () => {
   it('every page is a build input, outside the app shell, and in the sitemap', () => {
     const vite = read('vite.config.ts');
@@ -98,6 +124,13 @@ describe('wiring', () => {
     expect(sw).toContain('/^\\/koshtorys\\//,');
     expect(sitemap).toContain('<loc>https://majstr.pro/programa-dlya-koshtorysu</loc>');
     for (const page of TRADE_PAGES) expect(sitemap).toContain(`<loc>${tradeUrl(page)}</loc>`);
+  });
+
+  it('the home page links the program page and every trade page in its static copy too — read without JavaScript', () => {
+    const shell = /<div id="root">([\s\S]*?)<\/div>\s*<script type="module"/.exec(read('index.html'))?.[1] ?? '';
+    expect(shell).toContain('href="/programa-dlya-koshtorysu"');
+    for (const page of TRADE_PAGES) expect(shell, page.slug).toContain(`href="/koshtorys/${page.slug}"`);
+    expect(shell).toContain("Кошторис онлайн для клієнта за 5 хвилин — просто на об'єкті</h1>");
   });
 
   it('pickPositions takes the categories in turn, skips the shared rows and stops at the size', () => {

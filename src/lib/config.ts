@@ -46,6 +46,8 @@ export const config = {
   youtubeUrl: import.meta.env.VITE_YOUTUBE_URL || 'https://www.youtube.com/@majstrpro',
   // «Увійти через Google»: the OAuth Web client ID (the backend's GOOGLE_CLIENT_ID). Empty = no button.
   googleClientId: import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '',
+  /** «Увійти через Telegram» is offered (V244) — on once the bot's Login Widget is set up in @BotFather. */
+  telegramLogin: import.meta.env.VITE_TELEGRAM_LOGIN === '1',
   // The other social pages, shown on the Profile screen beside Telegram and YouTube.
   instagramUrl: 'https://www.instagram.com/majstr.pro/',
   facebookUrl: 'https://www.facebook.com/profile.php?id=61595872487930',
@@ -71,6 +73,7 @@ export const routes = {
   login: '/login',
   register: '/register',
   verifyEmail: '/verify-email',
+  telegramCallback: '/auth/telegram/callback',
   forgotPassword: '/forgot-password',
   resetPassword: '/reset-password',
   privacy: '/privacy',

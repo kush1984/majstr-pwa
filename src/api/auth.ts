@@ -1,5 +1,9 @@
 import { api, rawApi, REGISTER_TIMEOUT_MS } from './client.ts';
 import type {
+  TelegramLoginCompleteRequest,
+  TelegramLoginResult,
+  TelegramLoginStatus,
+  TelegramSignupRequest,
   AuthResponse,
   GoogleSignInRequest,
   LoginRequest,
@@ -38,6 +42,41 @@ export const authApi = {
       data: req,
       timeout: REGISTER_TIMEOUT_MS,
     }).then((r) => r.data as AuthResponse);
+  },
+
+  /** «Увійти через Telegram», step 1: Telegram's sign-in address for this tab (its secret's hash). */
+  telegramStart(browserHash: string): Promise<string> {
+    return rawApi({ method: 'POST', url: '/api/auth/telegram/start', data: { browserHash } })
+      .then((r) => (r.data as { url: string }).url);
+  },
+
+  /** Step 2, on the callback: his account, or a signup token for the email field. */
+  telegramComplete(req: TelegramLoginCompleteRequest): Promise<TelegramLoginResult> {
+    return rawApi({ method: 'POST', url: '/api/auth/telegram/complete', data: req, timeout: REGISTER_TIMEOUT_MS })
+      .then((r) => r.data as TelegramLoginResult);
+  },
+
+  /** A new master: the email field creates the account. */
+  telegramSignup(req: TelegramSignupRequest): Promise<AuthResponse> {
+    return rawApi({ method: 'POST', url: '/api/auth/telegram/signup', data: req, timeout: REGISTER_TIMEOUT_MS })
+      .then((r) => r.data as AuthResponse);
+  },
+
+  /** The profile's «Вхід через Telegram». */
+  telegramLoginStatus(): Promise<TelegramLoginStatus> {
+    return api.get<TelegramLoginStatus>('/api/profile/telegram-login').then((r) => r.data);
+  },
+
+  telegramLinkStart(browserHash: string): Promise<string> {
+    return api.post<{ url: string }>('/api/profile/telegram-login/start', { browserHash }).then((r) => r.data.url);
+  },
+
+  telegramLinkComplete(req: TelegramLoginCompleteRequest): Promise<TelegramLoginStatus> {
+    return api.post<TelegramLoginStatus>('/api/profile/telegram-login/complete', req).then((r) => r.data);
+  },
+
+  telegramUnlink(): Promise<TelegramLoginStatus> {
+    return api.delete<TelegramLoginStatus>('/api/profile/telegram-login').then((r) => r.data);
   },
 
   me(): Promise<UserResponse> {

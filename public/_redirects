@@ -27,6 +27,7 @@
 /verify-email          /               200
 /forgot-password       /               200
 /reset-password        /               200
+/auth/telegram/callback /              200
 /privacy               /               200
 /oferta                /               200
 /new                   /               200

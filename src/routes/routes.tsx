@@ -65,6 +65,10 @@ const TileLayoutPage = lazyPage(
   () => import('@/features/materials/TileLayoutPage.tsx'),
   (m) => m.TileLayoutPage,
 );
+const TelegramCallbackPage = lazyPage(
+  () => import('@/features/auth/TelegramCallbackPage.tsx'),
+  (m) => m.TelegramCallbackPage,
+);
 const VerifyEmailPage = lazyPage(
   () => import('@/features/email/VerifyEmailPage.tsx'),
   (m) => m.VerifyEmailPage,
@@ -138,6 +142,9 @@ export const appRoutes: RouteObject[] = [
   },
   // Public: the email-verification link works whether logged in or out.
   { path: routes.verifyEmail, element: <VerifyEmailPage /> },
+  // Public: where Telegram sends the tab back after «Увійти через Telegram» — a sign-in (signed out) or a
+  // link from the profile (signed in), so neither PublicOnlyRoute nor ProtectedRoute.
+  { path: routes.telegramCallback, element: <TelegramCallbackPage /> },
   // Public: password reset — request a link, then set a new password from the emailed token.
   { path: routes.forgotPassword, element: <ForgotPasswordPage /> },
   { path: routes.resetPassword, element: <ResetPasswordPage /> },

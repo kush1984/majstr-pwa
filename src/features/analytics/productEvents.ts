@@ -11,7 +11,7 @@ import { firstTime, pushEvent } from '@/lib/gtm.ts';
  */
 
 /** A registration the server answered: once per account. */
-export function signedUp(userId: string, method: 'email' | 'google'): void {
+export function signedUp(userId: string, method: 'email' | 'google' | 'telegram'): void {
   if (firstTime(`sign_up.${userId}`)) pushEvent('sign_up', { method });
 }
 

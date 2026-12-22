@@ -15,6 +15,17 @@ export interface TradeSnapshotEntry {
   total: number;
   rows: { category: string | null; name: string; unit: string }[];
   bundle: { name: string; steps: { name: string; unit: string }[] } | null;
+  /** The page's `example` positions, resolved against the library (null where the page has none). */
+  example: { name: string; unit: string }[] | null;
+}
+
+/** Ukrainian plural forms by the same CLDR rules i18next uses (`Intl.PluralRules`): 1, 21 · 2–4, 22 · 5–20. */
+const UK_PLURAL = new Intl.PluralRules('uk');
+
+/** «1 робота», «22 роботи», «182 роботи», «241 робота», «30 робіт». */
+export function worksCount(n: number): string {
+  const form = UK_PLURAL.select(n);
+  return `${n} ${form === 'one' ? 'робота' : form === 'few' ? 'роботи' : 'робіт'}`;
 }
 
 const SITE = 'https://majstr.pro';
@@ -45,7 +56,7 @@ export function tradeFaq(page: TradePage, entry: TradeSnapshotEntry): { q: strin
   const faq = [
     {
       q: 'Чи можна змінити ціни й назви робіт?',
-      a: `Так. Каталог — ваш: у ньому ${entry.total} робіт для цього ремесла, і ціну, назву чи одиницю кожної можна змінити, `
+      a: `Так. Каталог — ваш: у ньому ${worksCount(entry.total)} для цього ремесла, і ціну, назву чи одиницю кожної можна змінити, `
         + 'а свою роботу чи цілий шаблон — додати.',
     },
     {
@@ -65,6 +76,7 @@ export function tradeFaq(page: TradePage, entry: TradeSnapshotEntry): { q: strin
         + 'а в застосунку калькулятор бере обсяги з робіт кошторису й складає список покупок.',
     });
   }
+  faq.push(...(page.faq ?? []));
   return faq;
 }
 
@@ -72,13 +84,24 @@ export function renderTradePage(page: TradePage, entry: TradeSnapshotEntry): str
   const url = tradeUrl(page);
   const title = tradeTitle(page);
   const h1 = tradeH1(page);
-  const description = `Кошторис ${page.works} з телефона: ${entry.total} робіт у каталозі, шаблони, ваші ціни, `
+  const description = `Кошторис ${page.works} з телефона: ${worksCount(entry.total)} у каталозі, шаблони, ваші ціни, `
     + `підпис клієнта за посиланням, акт і оплата. ${FREE_LIMITS.objects} обʼєкти безкоштовно.`;
   const faq = tradeFaq(page, entry);
   const others = TRADE_PAGES.filter((p) => p.slug !== page.slug);
 
   const rows = entry.rows.map((r) => `<tr><th scope="row">${esc(r.name)}</th><td>${esc(unitLabel(r.unit))}</td></tr>`)
     .join('\n          ');
+
+  const example = entry.example == null || page.example == null ? '' : `
+    <section>
+      <h2>Приклад: «${esc(page.example.title)}»</h2>
+      <p>Готового шаблону для цього ремесла в бібліотеці немає — кошторис складається з позицій каталогу. Наприклад, так, у
+        порядку виконання; кількості й ціни ставите свої, а свій шаблон з потрібних позицій можна створити в каталозі.</p>
+      <ol class="seo-checklist">
+        ${entry.example.map((s) => `<li>${esc(s.name)} <span class="seo-small">(${esc(unitLabel(s.unit))})</span></li>`).join('\n        ')}
+      </ol>
+    </section>
+`;
 
   const sequence = entry.bundle == null ? '' : `
     <section>
@@ -158,7 +181,7 @@ export function renderTradePage(page: TradePage, entry: TradeSnapshotEntry): str
 
     <section>
       <h2>Роботи в каталозі</h2>
-      <p>У каталозі Majstr для цього ремесла — ${entry.total} робіт. Ось ${entry.rows.length} з них. Ціни ставите свої: вони
+      <p>У каталозі Majstr для цього ремесла — ${worksCount(entry.total)}. Ось ${entry.rows.length} з них. Ціни ставите свої: вони
         зберігаються у вашому каталозі й підставляються в кожен новий кошторис.</p>
       <table class="seo-table seo-table-works">
         <thead><tr><th scope="col">Робота</th><th scope="col">Одиниця</th></tr></thead>
@@ -167,7 +190,7 @@ export function renderTradePage(page: TradePage, entry: TradeSnapshotEntry): str
         </tbody>
       </table>${calculators}
     </section>
-${sequence}
+${sequence}${example}
     <section>
       <h2>Як скласти кошторис</h2>
       <ol class="seo-checklist">
