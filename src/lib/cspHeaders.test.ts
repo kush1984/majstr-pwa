@@ -31,7 +31,7 @@ describe('public/_headers', () => {
     expect(directive('img-src')).toContain('https://api.majstr.pro');
   });
 
-  it('refuses framing today: frame-ancestors does nothing while the policy is report-only', () => {
+  it('refuses framing in browsers that ignore frame-ancestors too', () => {
     expect(headers).toMatch(/^\s*X-Frame-Options: DENY$/m);
   });
 
@@ -46,16 +46,20 @@ describe('public/_headers', () => {
     expect(directive('script-src')).toContain(`'sha256-${hash}'`);
   });
 
-  it('is enforced by the end of November: report-only is a stage, not a resting place', () => {
-    // Failing here means: read the reports in Sentry, add any missing origin, rename the header to
-    // Content-Security-Policy, and delete this test. Move the date only with a reason written next to it.
-    // Moved from 2026-11-30 (owner, 2026-11-30): Cloudflare Web Analytics still injects its beacon on
-    // majstr.pro and the owner is not switching it off yet — enforcing now would block it on every visit.
-    // Switch the beacon off in the Cloudflare dashboard first, then enforce.
-    const deadline = new Date('2026-12-31T00:00:00Z');
-    if (Date.now() > deadline.getTime()) {
-      expect(headers).not.toContain('Content-Security-Policy-Report-Only');
-    }
+  it('is enforced, not report-only (owner, 2026-12-23)', () => {
+    expect(headers).toMatch(/^\s*Content-Security-Policy: /m);
+    expect(headers).not.toContain('Content-Security-Policy-Report-Only');
+  });
+
+  it("lets Cloudflare's beacon run and report (owner keeps Web Analytics on)", () => {
+    expect(directive('script-src')).toContain('https://static.cloudflareinsights.com');
+    expect(directive('connect-src')).toContain('https://cloudflareinsights.com');
+  });
+
+  it('lets the Google Ads pixel through stats.g.doubleclick.net, but not every country’s www.google.<TLD>', () => {
+    expect(directive('img-src')).toContain('https://stats.g.doubleclick.net');
+    // On purpose (owner, 2026-12-23): .com.ua is listed, the rest stay blocked — a CSP has no TLD wildcard.
+    expect(directive('img-src').filter((o) => /www\.google\.(?!com$|com\.ua$)/.test(o))).toEqual([]);
   });
 });
 

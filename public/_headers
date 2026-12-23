@@ -1,11 +1,9 @@
 # Cloudflare Pages response headers (https://developers.cloudflare.com/pages/configuration/headers/).
 #
-# ⚠️ Content-Security-Policy is REPORT-ONLY for now. A hard CSP that gets an origin wrong
-# fails silently in production — and the way we'd find out is broken monobank payments or a
-# dead Sentry/PostHog. Report-only blocks NOTHING; it reports violations to Sentry (the build
-# fills in __CSP_REPORT_URI__ from VITE_SENTRY_DSN). Read what would have been blocked, add any
-# missing origins, and THEN rename the header to `Content-Security-Policy`.
-# src/lib/cspHeaders.test.ts fails once the deadline in it has passed and this is still report-only.
+# Content-Security-Policy is ENFORCED since 2026-12-23 (owner), after two months report-only. Violations still
+# go to Sentry (the build fills in __CSP_REPORT_URI__ from VITE_SENTRY_DSN): a new third-party origin shows up
+# there first — add it here before it is needed, or it is blocked.
+# src/lib/cspHeaders.test.ts holds the policy to its origins; it fails if the header goes back to report-only.
 # e2e-offline/csp.spec.ts serves the production build under this policy, enforced.
 #
 # Known external origins this policy accounts for:
@@ -18,15 +16,17 @@
 #                    (googleads.g / ad / stats / td), www.google.com + www.google.com.ua (conversion
 #                    and remarketing pixels, /ccm/collect). A conversion pixel REDIRECTS to the
 #                    visitor's own country's www.google.<TLD>, and a CSP has no TLD wildcard: only .com.ua
-#                    is listed, a visitor from elsewhere still yields a report (reported under the
-#                    doubleclick URL it started from, which is why that host shows up though listed).
+#                    is listed, a visitor from elsewhere is blocked ON PURPOSE (owner, 2026-12-23) and yields a report.
+#                    stats.g.doubleclick.net is allowed as an image too (its pixel).
+#   - Cloudflare Web Analytics (the owner keeps it on): static.cloudflareinsights.com (beacon.min.js, injected by
+#                    Cloudflare) + cloudflareinsights.com (its reports).
 #   - Inline:        the boot-screen script in index.html, allowed by its sha256 hash.
 #   - API:           https://api.majstr.pro, its own origin (requests, and the logo as an image).
 # monobank checkout is a top-level navigation (window.location), not a form/XHR, so it is
 # not governed by connect-src/form-action and needs no entry here.
-# X-Frame-Options is there because frame-ancestors is not enforced while this is report-only.
+# X-Frame-Options stays for browsers that ignore frame-ancestors.
 /*
-  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-yyiHqnMgRGAFkFTrg0kXHkXmcMM3GtIlBRCHlrXAfxM=' https://eu-assets.i.posthog.com https://accounts.google.com/gsi/client https://www.googletagmanager.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://www.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://api.majstr.pro https://www.googletagmanager.com https://*.google-analytics.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://ad.doubleclick.net https://www.google.com https://www.google.com.ua; connect-src 'self' https://api.majstr.pro https://accounts.google.com/gsi/ https://eu.i.posthog.com https://eu-assets.i.posthog.com https://*.ingest.sentry.io https://*.ingest.de.sentry.io https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://analytics.google.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://ad.doubleclick.net https://stats.g.doubleclick.net https://www.google.com https://www.google.com.ua; frame-src https://accounts.google.com/gsi/ https://td.doubleclick.net https://www.googletagmanager.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri __CSP_REPORT_URI__
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-yyiHqnMgRGAFkFTrg0kXHkXmcMM3GtIlBRCHlrXAfxM=' https://eu-assets.i.posthog.com https://accounts.google.com/gsi/client https://www.googletagmanager.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://www.google.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://api.majstr.pro https://www.googletagmanager.com https://*.google-analytics.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://ad.doubleclick.net https://www.google.com https://www.google.com.ua https://stats.g.doubleclick.net; connect-src 'self' https://api.majstr.pro https://accounts.google.com/gsi/ https://eu.i.posthog.com https://eu-assets.i.posthog.com https://*.ingest.sentry.io https://*.ingest.de.sentry.io https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://analytics.google.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://ad.doubleclick.net https://stats.g.doubleclick.net https://www.google.com https://www.google.com.ua https://cloudflareinsights.com; frame-src https://accounts.google.com/gsi/ https://td.doubleclick.net https://www.googletagmanager.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri __CSP_REPORT_URI__
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
