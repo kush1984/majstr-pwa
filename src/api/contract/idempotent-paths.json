@@ -1,0 +1,10 @@
+[
+  "/api/catalog/import/commit",
+  "/api/estimates/*/dictation/commit",
+  "/api/estimates/*/receipt-items/commit",
+  "/api/estimates/import/commit",
+  "/api/projects/*/measurements/project/commit",
+  "/api/projects/*/measurements/sketch/commit",
+  "/api/projects/*/photos",
+  "/api/transfer/commit"
+]

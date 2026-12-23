@@ -23,6 +23,8 @@ export interface Release {
 }
 
 export const RELEASES: Release[] = [
+  // Deep review, block B: unlinking Telegram unlinks the bot too (its chat would sign the same Telegram back in).
+  { version: '1.116.6', technical: true },
   { version: '1.116.5', technical: true },
 
   { version: '1.116.4', technical: true },

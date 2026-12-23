@@ -359,7 +359,8 @@
   "PaymentNoticeRequest": {
     "amount": "number",
     "authorName": "string?",
-    "comment": "string?"
+    "comment": "string?",
+    "id": "string?"
   },
   "PaymentReceiptEditRequest": {
     "amount": "number",

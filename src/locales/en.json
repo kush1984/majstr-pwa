@@ -2407,7 +2407,7 @@
     "telegramLoginLink": "Link",
     "telegramLoginUnlink": "Unlink",
     "telegramLoginUnlinkTitle": "Unlink Telegram?",
-    "telegramLoginUnlinkConfirm": "You will no longer be able to sign in to this account with Telegram. The Telegram bot and notifications stay.",
+    "telegramLoginUnlinkConfirm": "You will no longer be able to sign in to this account with Telegram. The Telegram bot is disconnected too — you can connect it again in the profile.",
     "telegramLoginOnlyWay": "Telegram is your only way to sign in. Set a password first («Forgot password?» on the sign-in page) or sign in with Google.",
     "telegramLoginLinked": "Telegram linked — you can now sign in with it"
   },

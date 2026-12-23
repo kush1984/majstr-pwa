@@ -2473,7 +2473,7 @@
     "telegramLoginLink": "Привʼязати",
     "telegramLoginUnlink": "Відвʼязати",
     "telegramLoginUnlinkTitle": "Відвʼязати Telegram?",
-    "telegramLoginUnlinkConfirm": "Увійти в цей акаунт через Telegram більше не вийде. Telegram-бот і сповіщення лишаться.",
+    "telegramLoginUnlinkConfirm": "Увійти в цей акаунт через Telegram більше не вийде. Telegram-бот теж відключиться — підключити його знову можна в профілі.",
     "telegramLoginOnlyWay": "Telegram — ваш єдиний спосіб входу. Спершу задайте пароль («Забули пароль?» на сторінці входу) або увійдіть через Google.",
     "telegramLoginLinked": "Telegram привʼязано — тепер можна входити через нього"
   },

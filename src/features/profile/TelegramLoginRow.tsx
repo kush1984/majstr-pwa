@@ -7,6 +7,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog.tsx';
 import { toast } from '@/hooks/useToast.ts';
 import { routes } from '@/lib/config.ts';
 import { beginTelegramLogin } from '@/features/auth/telegramLogin.ts';
+import { TELEGRAM_KEY } from '@/features/inbox/useInbox.ts';
 
 export const TELEGRAM_LOGIN_KEY = ['telegram-login'] as const;
 
@@ -25,6 +26,8 @@ export function TelegramLoginRow() {
     mutationFn: () => authApi.telegramUnlink(),
     onSuccess: (next) => {
       qc.setQueryData(TELEGRAM_LOGIN_KEY, next);
+      // The bot goes with it (deep review B2): its chat would sign the same Telegram back in.
+      void qc.invalidateQueries({ queryKey: TELEGRAM_KEY });
       setConfirmUnlink(false);
     },
     onError: (err) => {
