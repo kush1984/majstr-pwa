@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { runInNewContext } from 'node:vm';
 
 const source = readFileSync(resolve(__dirname, '../../public/gtm-init.js'), 'utf-8');
 
@@ -19,12 +20,7 @@ function runOn(hostname: string) {
     },
   };
   const storage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-  new Function('window', 'document', 'location', 'localStorage', source)(
-    win,
-    doc,
-    { hostname, search: '' },
-    storage,
-  );
+  runInNewContext(source, { window: win, document: doc, location: { hostname, search: '' }, localStorage: storage });
   return { win, appended };
 }
 
