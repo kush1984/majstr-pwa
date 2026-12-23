@@ -23,6 +23,8 @@ export interface Release {
 }
 
 export const RELEASES: Release[] = [
+  // Content-Security-Policy lets the Meta Pixel through; the privacy policy names Meta: nothing a master sees changes.
+  { version: '1.116.8', technical: true },
   // Content-Security-Policy enforced (deep review B6): nothing a master sees changes.
   { version: '1.116.7', technical: true },
   // Deep review, block B: unlinking Telegram unlinks the bot too (its chat would sign the same Telegram back in).

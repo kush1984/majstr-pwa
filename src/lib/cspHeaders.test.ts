@@ -56,6 +56,14 @@ describe('public/_headers', () => {
     expect(directive('connect-src')).toContain('https://cloudflareinsights.com');
   });
 
+  it('lets the Meta Pixel load and report, and nothing from a public CDN with it', () => {
+    expect(directive('script-src')).toContain('https://connect.facebook.net');
+    expect(directive('img-src')).toContain('https://www.facebook.com');
+    expect(directive('connect-src')).toContain('https://www.facebook.com');
+    // Meta's GTM template asks for an unpinned script from these; the pixel works without it.
+    expect(policy).not.toMatch(/jsdelivr|unpkg/);
+  });
+
   it('lets the Google Ads pixel through stats.g.doubleclick.net, but not every country’s www.google.<TLD>', () => {
     expect(directive('img-src')).toContain('https://stats.g.doubleclick.net');
     // On purpose (owner, 2026-12-23): .com.ua is listed, the rest stay blocked — a CSP has no TLD wildcard.
