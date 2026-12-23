@@ -6,6 +6,10 @@
 (function () {
   var host = location.hostname;
   if (host !== 'majstr.pro' && host !== 'www.majstr.pro') return;
+  // Meta Pixel (a tag in this container): its GTM template loads clientParamBuilder from cdn.jsdelivr.net and
+  // unpkg.com unless this says it is done. The CSP blocks both ON PURPOSE (public/_headers), and each blocked
+  // load was a Sentry report on every page view (JAVASCRIPT-REACT-1E, 1F). Set before gtm.js, or the tag asks anyway.
+  window._fbq_param_builder_status = 'complete';
   // The container's standard bootstrap. The app pushes its product events into this same array
   // (src/lib/gtm.ts) — and only here, since nothing else creates it.
   window.dataLayer = window.dataLayer || [];

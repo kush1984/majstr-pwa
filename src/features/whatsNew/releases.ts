@@ -23,6 +23,8 @@ export interface Release {
 }
 
 export const RELEASES: Release[] = [
+  // GTM's Meta Pixel no longer asks the CSP-blocked CDNs for clientParamBuilder: nothing a master sees changes.
+  { version: '1.116.9', technical: true },
   // Content-Security-Policy lets the Meta Pixel through; the privacy policy names Meta: nothing a master sees changes.
   { version: '1.116.8', technical: true },
   // Content-Security-Policy enforced (deep review B6): nothing a master sees changes.
