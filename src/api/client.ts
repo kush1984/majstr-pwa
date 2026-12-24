@@ -294,8 +294,13 @@ api.interceptors.request.use(async (req) => {
   // (majster-bot), and the create's path ends in nothing a suffix rule would catch.
   const inboxParse = req.method?.toLowerCase() === 'post'
       && (req.url === '/api/inbox' || (req.url?.startsWith('/api/inbox/') === true && req.url.endsWith('/retry')));
+  //
+  // The assistant's start and «ще раз» are the fifth (iteration-assistant-2a): both read the words with a model.
+  const assistantParse = req.method?.toLowerCase() === 'post'
+      && (req.url === '/api/assistant/sessions'
+        || (req.url?.startsWith('/api/assistant/sessions/') === true && req.url.endsWith('/run')));
   if (req.url?.endsWith('/parse') || req.url?.endsWith('/recognize')
-      || req.url?.endsWith('/qr') || req.url?.includes('/qr?') || inboxParse) {
+      || req.url?.endsWith('/qr') || req.url?.includes('/qr?') || inboxParse || assistantParse) {
     req.timeout = LLM_TIMEOUT_MS;
   }
 

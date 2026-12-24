@@ -651,6 +651,10 @@ export interface EstimateSummary {
   updatedAt: string;
   /** Whether this estimate counts toward the object's economy (income). */
   countInEconomy: boolean;
+  /** «Помічник» sent it as text / PDF without a link — still a DRAFT, but the client has it. */
+  textSentAt?: string | null;
+  /** SIGNED by his «Погоджено усно» (V250), not by the client online. */
+  agreedOffline?: boolean;
   /** Set on a marked-up COPY — the list says only the markup reaches the economy. */
   markupPercent?: number | null;
   /** Set on a marked-up COPY: the estimate it came from. The PARENT is found by looking for its
@@ -805,6 +809,8 @@ export interface EstimateResponse {
   crewMargin?: CrewMarginResponse | null;
   /** Why this SIGNED estimate cannot be reopened now — null when it can (or is not signed). */
   reopenBlock?: ReopenBlock | null;
+  /** SIGNED by his «Погоджено усно» (V250), not by the client online — the editor says so. */
+  agreedOffline?: boolean;
 }
 
 /**
@@ -3006,3 +3012,213 @@ export const REGIONS = [
   'KHARKIV', 'KHERSON', 'KHMELNYTSKYI', 'CHERKASY', 'CHERNIVTSI', 'CHERNIHIV', 'KYIV_CITY',
 ] as const;
 export type Region = (typeof REGIONS)[number];
+
+// ---- «Помічник» (iteration-assistant-2a) ----------------------------------------------------------------
+
+export type AssistantStep = 'TELL' | 'PRICE' | 'CHECK' | 'SEND' | 'DONE';
+
+/** One thing the assistant did not hear: one number for it, or the position is left out. */
+export interface AssistantQuestion {
+  key: string;
+  kind: 'QUANTITY' | 'PRICE';
+  name: string;
+  unit: string;
+  /** Pre-filled number: the one quantity he said in the same unit for another position — he still taps «Додати». */
+  suggested?: number | null;
+  /** The position that number was said for. */
+  suggestedFrom?: string | null;
+  /** MARKUP = the number is the metres of his «Розмітка на фото» (iteration-assistant-3). */
+  suggestedVia?: 'MARKUP' | null;
+  /** A PRICE question for a work not in his catalog: «Запам'ятати ціну в каталозі» is offered (iteration-assistant-6). */
+  offerRemember?: boolean;
+}
+
+/** One run, every figure read from the estimate it made. */
+export interface AssistantView {
+  id: string;
+  step: AssistantStep;
+  waitingEmail: boolean;
+  heardNothing: boolean;
+  projectId?: string | null;
+  projectName?: string | null;
+  estimateId?: string | null;
+  worksTotal?: number | null;
+  materialsTotal?: number | null;
+  positions: number;
+  sections: { name: string; total: number }[];
+  approximate: string[];
+  questions: AssistantQuestion[];
+  startedAt: string;
+  sentAt?: string | null;
+  sentAs?: 'TEXT' | 'LINK' | 'PDF' | null;
+  seconds?: number | null;
+  /** «Друге око» on «Перевірка» (iteration-assistant-2b); null before it. */
+  secondEye?: AssistantSecondEye | null;
+  /** Rows taken as the typical size because he named none — said on «Ціна» so he can change them. */
+  assumed?: string[];
+  /** Every work line: «Ціна» shows what was heard and corrects its quantity on the row. */
+  lines?: AssistantLine[];
+  /** VOICE (told or typed) or SKETCH (made from the measurements, iteration-assistant-3). */
+  source?: 'VOICE' | 'SKETCH';
+  /** What he said names one of his live objects — «Додати в «…» чи новий об'єкт?»; nothing is made until he answers. */
+  choices?: AssistantChoice[];
+  /** Another request is reading the words right now: wait, do not send them again. */
+  busy?: boolean;
+  /** A run on the training sample («Спробувати на прикладі»): nothing of it goes to a client. */
+  sample?: boolean;
+  /** What accepted «Друге око» hints added, lines still in the estimate («Ви додали забуте: +N ₴»); 0 = say nothing. */
+  addedByCheck?: number | null;
+  /** The last «Це не та робота»: `words` = the pair remembered (null = only replaced); null = nothing to undo. */
+  taught?: { words?: string | null; name: string } | null;
+  /** A line of this run carries his heard words — a correction can teach from it. */
+  teachable?: boolean;
+}
+
+/** «Я → Помічник запам'ятав» (iteration-assistant-6). */
+export interface AssistantMemory {
+  words: { id: string; spoken: string; itemName: string }[];
+  muted: { id: string; kind: 'FORGOT' | 'CHEAP'; label: string }[];
+}
+
+/** The home card's month line, and whether «Помічник» ever made him a price. */
+export interface AssistantSummary {
+  monthSent: number;
+  monthAdded: number;
+  triedAny: boolean;
+}
+
+/** One of his live objects the heard address or name matches; `readOnly` — it cannot take an estimate. */
+export interface AssistantChoice {
+  projectId: string;
+  name: string;
+  address?: string | null;
+  readOnly: boolean;
+}
+
+/** One work line of the assistant's estimate; `section` is the name of the section it sits in. */
+export interface AssistantLine {
+  itemId: string;
+  section: string;
+  name: string;
+  quantity: number;
+  unit: string | null;
+  unitPrice: number;
+  total: number;
+}
+
+export interface AssistantHint {
+  id: string;
+  kind: 'FORGOT' | 'CHEAP' | 'MISMATCH';
+  title: string;
+  detail?: string | null;
+  /** What «Так» adds to the works total (negative = takes away). */
+  amount: number;
+  state: 'SHOWN' | 'ACCEPTED' | 'REJECTED';
+  quantityEditable: boolean;
+  /** Null = not known (the floor was not said): the card asks for it, «Так» waits. */
+  quantity?: number | null;
+  unit?: string | null;
+  /** The unit price «Так» adds at — the card recounts the sum from his number. */
+  price?: number | null;
+}
+
+// ---- «Скласти кошторис» з замірів (iteration-assistant-3) ----------------------------------------------
+
+/** One row of a COUNTS («−/+») or ROOMS (on/off) question. */
+export interface AssistantSketchRow {
+  room: string;
+  roomName: string;
+  /** SOCKETS / SWITCHES / LIGHTS / WATER / DRAIN, or FLOOR / WALLS / APRON. */
+  what: string;
+  n: number;
+}
+
+export interface AssistantSketchQuestion {
+  key: string;
+  /** The chip it belongs to; null = asked whatever is ticked (the ceiling height). */
+  trade?: string | null;
+  kind: 'YES_NO' | 'CHOICE' | 'NUMBER' | 'COUNTS' | 'ROOMS';
+  title: string;
+  options: { key: string; label: string }[];
+  /** The typical choice. */
+  value?: string | null;
+  /** The typical number, «типово — виправ». */
+  number?: number | null;
+  rows: AssistantSketchRow[];
+}
+
+export interface AssistantSketchTrade {
+  key: string;
+  label: string;
+  /** One of his profile trades — «Твоє». */
+  mine: boolean;
+  /** Ticked by default. */
+  selected: boolean;
+  /** How many questions ticking it adds. */
+  questions: number;
+  /** False = no price of his own for it: the oblast figures «орієнтовно». */
+  ownPrices: boolean;
+}
+
+/** GET /api/assistant/sessions/sketch-plan — «Скласти кошторис?», every rule decided by the server. */
+export interface AssistantSketchPlan {
+  projectId: string;
+  projectName: string;
+  summary: {
+    rooms: number;
+    floor: number;
+    walls: number;
+    ceilings: number;
+    windows: number;
+    doors: number;
+    height?: number | null;
+  };
+  trades: AssistantSketchTrade[];
+  questions: AssistantSketchQuestion[];
+}
+
+/** POST /api/assistant/sessions/sketch — an answer not sent takes the typical one. */
+export interface AssistantSketchRequest {
+  projectId: string;
+  trades: string[];
+  answers: { key: string; choice?: string | null; number?: number | null; rows?: { room: string; what: string; n: number }[] | null }[];
+  /** The electrical routes of his «Розмітка на фото», metres — only a pre-fill, shown «з розмітки». */
+  markupMetres?: number | null;
+  /** The attempt's id, made by the phone: a retry gets the same run back (deep review A4). */
+  id?: string | null;
+}
+
+// ---- Підказки майстру (iteration-assistant-4) ------------------------------------------------------------
+
+export type NudgeKind = 'ESTIMATE_NOT_SENT' | 'CLIENT_SILENT' | 'ACT_NOT_SIGNED' | 'CLIENT_OWES';
+
+/** The one nudge on the home screen — facts only, the texts are the PWA's. */
+export interface NudgeView {
+  kind: NudgeKind;
+  /** The estimate, the act, or the object (CLIENT_OWES). */
+  entityId: string;
+  projectId: string;
+  projectName: string;
+  entityName?: string | null;
+  /** Sent / last edited / completed. */
+  since: string;
+  /** Whole days since `since` (Kyiv). */
+  days: number;
+  /** The client last opened the page with it — «відкрив учора, але не підписав». */
+  clientViewedAt?: string | null;
+  /** The estimate went out as a link (else as text). */
+  hasLink: boolean;
+}
+
+export interface NudgePrefsView {
+  kinds: { kind: NudgeKind; enabled: boolean }[];
+  muted: { kind: NudgeKind; entityId: string; projectId: string; projectName: string; name?: string | null }[];
+}
+
+/** FREE gets `teasedCount` more hints worth `teasedAmount` behind PRO (`full` false). */
+export interface AssistantSecondEye {
+  visible: AssistantHint[];
+  teasedCount: number;
+  teasedAmount: number;
+  full: boolean;
+}

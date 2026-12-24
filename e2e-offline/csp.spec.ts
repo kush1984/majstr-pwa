@@ -116,3 +116,62 @@ test('extract7z unpacks a .7z under the enforced policy', async ({ page }) => {
   expect(names.some((n) => n.endsWith('plan.pdf'))).toBe(true);
   expect(violations).toEqual([]);
 });
+
+/**
+ * «Помічник», «Клієнту» → PDF under the enforced policy (2026-12-24): the share sheet's File used to be made by
+ * fetch(blob:…), which connect-src refuses (blob: is deliberately not in it) — the PDF tab fell back to text.
+ * The API is mocked; the app is the production build.
+ */
+test('the assistant «Клієнту» → PDF works under the enforced policy', async ({ page }) => {
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const uid = '00000000-0000-0000-0000-000000000001';
+  const jwt = `${b64({ alg: 'HS256' })}.${b64({ sub: uid, exp: 4102444800 })}.x`;
+  const me = {
+    id: uid, email: 'm@test.ua', fullName: 'Андрій', phone: '+380', plan: 'PRO', role: 'USER', trades: ['TILING'],
+    customTrades: [], region: 'LVIV', emailVerified: true, onboardingCompleted: true, createdAt: '2026-01-01T00:00:00Z',
+    consentedToPrivacyAt: '2026-01-01T00:00:00Z', acknowledgedClientDataAt: '2026-01-01T00:00:00Z',
+    tradesOnboardedAt: '2026-01-01T00:00:00Z',
+  };
+  const run = {
+    id: 's1', step: 'SEND', waitingEmail: false, heardNothing: false, projectId: 'p1', projectName: 'Ванна, Садова 14',
+    estimateId: 'e1', worksTotal: 23000, materialsTotal: 0, positions: 2, sections: [], approximate: [], questions: [],
+    startedAt: '2026-12-24T10:00:00Z',
+  };
+  await page.addInitScript(([token, user]) => {
+    localStorage.setItem('majstr.accessToken', token);
+    localStorage.setItem('majstr.refreshToken', 'r');
+    localStorage.setItem(`majstr.whatsNew.seen.${user}`, '9.9.9');
+  }, [jwt, uid]);
+  const violations: string[] = [];
+  page.on('console', (message) => {
+    if (message.text().includes('Content Security Policy')) violations.push(message.text());
+  });
+  await page.route(/^http:\/\/localhost:8080\/api\//, async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const json = (body: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    if (path === '/api/auth/me') return json(me);
+    if (path === '/api/assistant/sessions/s1') return json(run);
+    if (path === '/api/assistant/sessions/s1/client-text') return json({ text: 'Добрий день!' });
+    if (path === '/api/estimates/e1/pdf') {
+      return route.fulfill({ status: 200, contentType: 'application/pdf', body: Buffer.from('%PDF-1.4 %%EOF') });
+    }
+    if (path === '/api/assistant/sessions/open' || path === '/api/profile/help-offer') return route.fulfill({ status: 204 });
+    return json([]);
+  });
+  await page.route('**/*', async (route) => {
+    if (route.request().resourceType() !== 'document') {
+      await route.fallback();
+      return;
+    }
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': policy } });
+  });
+
+  await page.goto('/projects/assistant/s1');
+  await page.getByRole('button', { name: 'PDF' }).click();
+
+  await expect(page.getByText('PDF кошторису')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Надіслати \(Viber/ })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'PDF' })).toHaveAttribute('aria-pressed', 'true');
+  expect(violations).toEqual([]);
+});

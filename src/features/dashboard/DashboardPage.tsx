@@ -22,12 +22,14 @@ import { HelpOfferCard } from './HelpOfferCard.tsx';
 import { AppReviewPromptCard } from '@/features/appReview/AppReviewPromptCard.tsx';
 import { RegionAskCard } from '@/features/region/RegionAskCard.tsx';
 import { VerifiedTrialCard } from './VerifiedTrialCard.tsx';
+import { AssistantResumeCard } from '@/features/assistant/AssistantResumeCard.tsx';
+import { NudgeCard } from '@/features/nudges/NudgeCard.tsx';
 import { WhatsNewSheet } from '@/features/whatsNew/WhatsNewSheet.tsx';
 import { InstallAppCard, useInstallCardVisible } from '@/features/install/InstallApp.tsx';
 import { CalcCarryHandler } from './CalcCarryHandler.tsx';
 import { TransferCard } from './TransferCard.tsx';
 import { useSampleProject } from '@/features/projects/useSampleProject.ts';
-import { InboxHomeStrip } from '@/features/inbox/InboxHomeStrip.tsx';
+import { AssistantHomeCard } from '@/features/assistant/AssistantHomeCard.tsx';
 
 export function DashboardPage() {
   const navigate = useNavigate();
@@ -119,6 +121,10 @@ export function DashboardPage() {
         </Button>
       </div>
 
+      <AssistantResumeCard />
+      <NudgeCard />
+      {/* «Помічник» in five seconds (2026-12-24): right under the greeting, or under «Продовжити» / a reminder. */}
+      <AssistantHomeCard />
       <VerifiedTrialCard />
       <WhatsNewSheet />
       <CalcCarryHandler />
@@ -192,16 +198,16 @@ export function DashboardPage() {
       </div>
       )}
 
-      {/* Mobile CTA */}
+      {/* Mobile CTA — secondary since «Помічник» leads (2026-12-24): a price by voice makes the object too. */}
       <Button
         onClick={newObject}
         fullWidth
-        className="mb-6 py-4 text-base shadow-cta lg:hidden"
+        variant="secondary"
+        className="mb-6 py-3 text-base lg:hidden"
       >
         {t('common.newObject')}
       </Button>
 
-      <InboxHomeStrip />
       {/* One LINE, not a card: this screen is already long. The MONTH, not the week — a week here
           was too small a window to be worth a glance (master's call), and the tap carries that
           window into «Мої гроші» so the two surfaces cannot disagree about one figure. */}

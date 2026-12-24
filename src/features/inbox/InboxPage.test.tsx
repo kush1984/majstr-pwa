@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@/lib/i18n.ts';
 import type { InboxEntryView } from '@/api/types.ts';
@@ -27,16 +27,19 @@ vi.mock('@/features/projects/useProjects.ts', () => ({
     ],
   }),
 }));
-vi.mock('@/hooks/useSpeechDictation.ts', () => ({
-  useSpeechDictation: () => ({ available: false, listening: false, interim: '', start: vi.fn(), stop: vi.fn() }),
-}));
+const speech = vi.hoisted(() => ({ available: false, listening: false, interim: '', blocked: null, start: vi.fn(), stop: vi.fn() }));
+vi.mock('@/hooks/useSpeechDictation.ts', () => ({ useSpeechDictation: () => speech }));
 
 import { InboxPage } from './InboxPage.tsx';
 
-function renderPage() {
+function Where() {
+  return <p data-testid="where">{useLocation().search}</p>;
+}
+
+function renderPage(path = '/inbox') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={qc}><MemoryRouter>{children}</MemoryRouter></QueryClientProvider>
+    <QueryClientProvider client={qc}><MemoryRouter initialEntries={[path]}>{children}<Where /></MemoryRouter></QueryClientProvider>
   );
   return render(<InboxPage />, { wrapper });
 }
@@ -44,6 +47,35 @@ function renderPage() {
 describe('InboxPage (majster-bot review)', () => {
   beforeEach(() => {
     me.data = { plan: 'FREE', emailVerified: false };
+    speech.available = false;
+    speech.listening = false;
+    speech.start.mockReset();
+  });
+
+  it('«🎤 Записати» without recognition: the cursor in the field and the keyboard hint, then ?mic=1 goes (review 4)', async () => {
+    renderPage('/inbox?mic=1');
+    expect(await screen.findByText('Можна диктувати: натисніть 🎤 на клавіатурі.')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('textbox'));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe(''));
+    expect(speech.start).not.toHaveBeenCalled();
+  });
+
+  it('«🎤 Записати» with recognition: the microphone starts, ?mic=1 stays until it listens', async () => {
+    speech.available = true;
+    const view = renderPage('/inbox?mic=1');
+    await waitFor(() => expect(speech.start).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId('where').textContent).toBe('?mic=1');
+    expect(screen.queryByText('Можна диктувати: натисніть 🎤 на клавіатурі.')).toBeNull();
+    speech.listening = true;
+    view.rerender(<InboxPage />);
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe(''));
+  });
+
+  it('no ?mic=1: neither the microphone nor the hint', () => {
+    speech.available = true;
+    renderPage();
+    expect(speech.start).not.toHaveBeenCalled();
+    expect(screen.queryByText('Можна диктувати: натисніть 🎤 на клавіатурі.')).toBeNull();
   });
 
   it('says a FREE account must verify its email before notes are sorted', () => {

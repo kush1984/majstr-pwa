@@ -89,8 +89,17 @@ export const routes = {
   priceList: '/price-list',
   templates: '/templates',
   profile: '/profile',
+  /** «Я → Підказки» (iteration-assistant-4). */
+  nudgeSettings: '/profile/nudges',
+  /** «Я → Помічник запам'ятав» (iteration-assistant-6). */
+  assistantMemory: '/profile/assistant-memory',
   newEstimate: '/new',
   newObject: '/projects/new',
+  /** «Помічник» (iteration-assistant-2a): a new run; `?project=` for his object, `?mode=text` to type. */
+  assistant: '/projects/assistant',
+  assistantRun: (id: string) => `/projects/assistant/${id}`,
+  /** «Скласти кошторис» from an object's measurements (iteration-assistant-3). */
+  assistantSketch: (projectId: string) => `/projects/assistant/sketch?project=${projectId}`,
   estimateImport: '/estimates/import',
   billingReturn: '/billing/return',
   // «Чим займаєтесь?» — the first screen after registration (V190), and where the empty template

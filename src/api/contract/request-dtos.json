@@ -60,6 +60,57 @@
     "itemIds": "array?",
     "templateId": "string"
   },
+  "AssistantAnswerRequest": {
+    "key": "string",
+    "remember": "boolean?",
+    "skip": "boolean?",
+    "value": "number?"
+  },
+  "AssistantBackRequest": {
+    "step": "string"
+  },
+  "AssistantExampleRequest": {
+    "id": "string?"
+  },
+  "AssistantHintDecisionRequest": {
+    "accept": "boolean?",
+    "quantity": "number?"
+  },
+  "AssistantLineRequest": {
+    "quantity": "number"
+  },
+  "AssistantProjectRequest": {
+    "projectId": "string?"
+  },
+  "AssistantReplaceRequest": {
+    "catalogItemId": "string"
+  },
+  "AssistantSentRequest": {
+    "as": "string"
+  },
+  "AssistantSketchRequest": {
+    "answers": "array?",
+    "id": "string?",
+    "markupMetres": "number?",
+    "projectId": "string",
+    "trades": "array"
+  },
+  "AssistantSketchRequest.Answer": {
+    "choice": "string?",
+    "key": "string",
+    "number": "number?",
+    "rows": "array?"
+  },
+  "AssistantSketchRequest.Answer.Row": {
+    "n": "number",
+    "room": "string",
+    "what": "string"
+  },
+  "AssistantStartRequest": {
+    "id": "string?",
+    "projectId": "string?",
+    "text": "string"
+  },
   "BetaFeedbackRequest": {
     "feature": "string",
     "text": "string"
@@ -355,6 +406,12 @@
     "body": "string",
     "phone": "string?",
     "title": "string?"
+  },
+  "NudgeActionRequest": {
+    "action": "string"
+  },
+  "NudgePrefRequest": {
+    "enabled": "boolean"
   },
   "PaymentNoticeRequest": {
     "amount": "number",
@@ -704,7 +761,8 @@
     "trigger": "string?"
   },
   "UpgradeInterestRequest": {
-    "reason": "string?"
+    "reason": "string?",
+    "trigger": "string?"
   },
   "VerifyEmailRequest": {
     "token": "string"

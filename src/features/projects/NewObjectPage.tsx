@@ -108,6 +108,34 @@ export function NewObjectPage() {
           </h1>
         </div>
 
+        {/* «Помічник» (iteration-assistant-2a): one phrase fills the object and prices the estimate. The form
+            below stays for a master who would rather type the fields himself. */}
+        <button
+          type="button"
+          onClick={() => void navigate(routes.assistant)}
+          className="mb-2 flex w-full items-center gap-3.5 rounded-card bg-brand p-4 text-left text-white shadow-cta"
+        >
+          <span className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full bg-white text-2xl" aria-hidden="true">🎤</span>
+          <span className="flex flex-col">
+            <span className="text-lg font-extrabold leading-tight">{t('assistant.entry.title')}</span>
+            <span className="mt-0.5 text-sm leading-snug">{t('assistant.entry.text')}</span>
+          </span>
+        </button>
+        {/* PRO+ lives on the tariffs' card only (owner, 2026-12-24): this screen is for starting an object. */}
+        <button
+          type="button"
+          onClick={() => void navigate(`${routes.assistant}?mode=text`)}
+          className="mb-5 flex min-h-[64px] w-full flex-col items-start justify-center rounded-card border border-border bg-surface px-3.5 py-2.5 text-left"
+        >
+          <span className="text-sm font-bold text-primary">✍️ {t('assistant.entry.write')}</span>
+          <span className="text-xs text-muted">{t('assistant.entry.writeHint')}</span>
+        </button>
+        <div className="mb-3 flex items-center gap-2 text-xs text-faint">
+          <span className="h-px flex-1 bg-border" />
+          {t('assistant.entry.orByHand')}
+          <span className="h-px flex-1 bg-border" />
+        </div>
+
         {/* Object */}
         <section className="mb-5">
           <h2 className="mb-2 text-[13px] font-bold uppercase tracking-wide text-primary">
@@ -164,9 +192,10 @@ export function NewObjectPage() {
         )}
         <Button
           fullWidth
+          variant="secondary"
           loading={busy}
           onClick={submit}
-          className="py-4 text-base shadow-cta"
+          className="py-3.5 text-base"
         >
           {t('projects.createObject')}
         </Button>

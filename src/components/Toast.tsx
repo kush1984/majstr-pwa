@@ -1,7 +1,9 @@
+import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast, type ToastKind } from '@/hooks/useToast.ts';
 import { cn } from '@/lib/cn.ts';
 import { useAnySheetOpen } from '@/lib/openSheets.ts';
+import { useBottomBarHeight } from '@/lib/bottomBar.ts';
 
 const kindStyles: Record<ToastKind, string> = {
   success: 'bg-green-50 border-green-300 text-green-900',
@@ -27,17 +29,20 @@ export function ToastViewport() {
   const { t } = useTranslation();
   const { toasts, dismiss } = useToast();
   const sheetOpen = useAnySheetOpen();
+  // A screen's sticky action bar (the assistant's «Далі»): on a phone the toasts sit just above it.
+  const bar = useBottomBarHeight();
   if (toasts.length === 0) return null;
 
   return (
     <div
       data-testid="toast-viewport"
-      data-placement={sheetOpen ? 'top' : 'bottom'}
+      data-placement={sheetOpen ? 'top' : bar > 0 ? 'above-bar' : 'bottom'}
+      style={bar > 0 ? ({ '--toast-bottom': `${bar + 12}px` } as CSSProperties) : undefined}
       className={cn(
         'z-[70] pointer-events-none fixed inset-x-0 flex flex-col items-center gap-2 px-4 sm:bottom-auto sm:right-4 sm:top-4 sm:items-end',
         // A sheet's buttons live at the bottom of a phone: while one is open, the toasts go to the
         // top, under the notch (safe-area), and come back down once it closes.
-        sheetOpen ? 'top-[calc(env(safe-area-inset-top)+0.75rem)]' : 'bottom-4',
+        sheetOpen ? 'top-[calc(env(safe-area-inset-top)+0.75rem)]' : bar > 0 ? 'bottom-[var(--toast-bottom)]' : 'bottom-4',
       )}
     >
       {toasts.map((item) => (

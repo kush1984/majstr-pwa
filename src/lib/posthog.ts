@@ -147,6 +147,20 @@ interface EventMap {
    *  chat, which the backend never sees — so this is the only count there can be. Nothing else
    *  travels: not the object, not the file. */
   concierge_import_tapped: undefined;
+
+  /**
+   * «Помічник» (iteration-assistant-2a) — only what the server does not record: the backend keeps every run's
+   * steps and times (`assistant_session`), but not that the screen was opened and left without a word, whether
+   * he spoke or typed, or whether the price left by the share sheet or a copy. No words, no sums, no names.
+   */
+  assistant_opened: { entry: 'new_object' | 'object' | 'sketch' };
+  assistant_input: { mode: 'voice' | 'text' | 'sketch' | 'example' };
+  assistant_shared: { format: 'TEXT' | 'PDF'; link: boolean; via: 'share' | 'copy' };
+  /** Nudges (iteration-assistant-4) — the kind and what he did, nothing about the client. */
+  nudge_action: { kind: string; action: string };
+  nudge_remind_client: { kind: string };
+  /** «Погоджено усно» — NOT an online signature, never counted as one. */
+  estimate_agreed_offline: Record<string, never>;
 }
 
 type EventName = keyof EventMap;

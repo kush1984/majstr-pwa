@@ -23,16 +23,21 @@ export interface Release {
 }
 
 export const RELEASES: Release[] = [
+  { version: '1.117.0', items: [{ id: 'assistantTell', to: '/projects/assistant' }, { id: 'assistantSend' }, { id: 'assistantSketch' }] },
+
   // CSP lets WebAssembly compile ('wasm-unsafe-eval'): a designer's .7z unpacks again. Nothing else changes.
   { version: '1.116.10', technical: true },
+
   // GTM's Meta Pixel no longer asks the CSP-blocked CDNs for clientParamBuilder: nothing a master sees changes.
   { version: '1.116.9', technical: true },
   // Content-Security-Policy lets the Meta Pixel through; the privacy policy names Meta: nothing a master sees changes.
   { version: '1.116.8', technical: true },
   // Content-Security-Policy enforced (deep review B6): nothing a master sees changes.
   { version: '1.116.7', technical: true },
+
   // Deep review, block B: unlinking Telegram unlinks the bot too (its chat would sign the same Telegram back in).
   { version: '1.116.6', technical: true },
+
   { version: '1.116.5', technical: true },
 
   { version: '1.116.4', technical: true },

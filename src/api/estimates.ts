@@ -67,6 +67,10 @@ export const estimatesApi = {
 
   /** Reopen a SIGNED estimate for edits (owner only) → status back to DRAFT,
    *  signature cleared. The client must sign again afterwards. */
+  /** «Погоджено усно» (iteration-assistant-4): the client agreed by word — SIGNED, marked offline, nobody notified. */
+  agreeOffline(id: string): Promise<EstimateResponse> {
+    return api.post<EstimateResponse>(`/api/estimates/${id}/agree-offline`).then((r) => r.data);
+  },
   reopen(id: string): Promise<EstimateResponse> {
     return api.post<EstimateResponse>(`/api/estimates/${id}/reopen`).then((r) => r.data);
   },
@@ -187,7 +191,7 @@ export const estimatesApi = {
    * be a plain <a href>. Fetch as a blob and hand back an object URL the
    * caller can open / download, plus a revoke fn to free it.
    */
-  async fetchPdf(id: string, receiptIds: string[] = []): Promise<{ url: string; revoke: () => void }> {
+  async fetchPdf(id: string, receiptIds: string[] = []): Promise<{ url: string; revoke: () => void; blob: Blob }> {
     // Goes through ensureAccessToken so this bearer call gets the same
     // proactive-refresh guarantee as the axios paths.
     const access = await ensureAccessToken();
@@ -203,6 +207,8 @@ export const estimatesApi = {
     }
     const blob = await resp.blob();
     const url = URL.createObjectURL(blob);
-    return { url, revoke: () => URL.revokeObjectURL(url) };
+    // The Blob itself too: a File for the share sheet is made from it — fetching the blob: URL back is a
+    // connect-src request the CSP refuses (blob: is deliberately not in it).
+    return { url, revoke: () => URL.revokeObjectURL(url), blob };
   },
 };

@@ -568,7 +568,9 @@ export function EstimateEditorPage() {
             </div>
           </div>
           <Badge variant={ESTIMATE_STATUS_VARIANT[est.status]}>
-            {t('status.estimate.' + est.status)}
+            {est.status === 'SIGNED' && est.agreedOffline
+              ? t('status.estimate.agreedOffline')
+              : t('status.estimate.' + est.status)}
           </Badge>
           {/* Everything occasional lives here, and that is the point of the redesign: the FAB is
               now a single «＋ Додати позицію» and the next step is spelled out at the foot of the

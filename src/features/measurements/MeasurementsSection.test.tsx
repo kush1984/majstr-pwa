@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import '@/lib/i18n.ts';
 import { MeasurementsSection } from './MeasurementsSection.tsx';
 import { ME_QUERY_KEY } from '@/features/auth/useMe.ts';
@@ -60,7 +61,14 @@ function renderSection(trades: Trade[], plan: UserResponse['plan'] = 'PRO') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   qc.setQueryData(ME_QUERY_KEY, { ...baseMe, trades, plan });
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/projects/p1']}>
+        <Routes>
+          <Route path="/projects/p1" element={children} />
+          <Route path="/projects/assistant/sketch" element={<p>sketch estimate opened</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
   );
   return render(<MeasurementsSection objectId="p1" />, { wrapper });
 }
@@ -68,6 +76,21 @@ function renderSection(trades: Trade[], plan: UserResponse['plan'] = 'PRO') {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(measurementsApi.tree).mockResolvedValue(tree);
+});
+
+describe('MeasurementsSection — «Скласти кошторис із замірів» (iteration-assistant-3)', () => {
+  it('PRO: the entry opens «Скласти кошторис?» for this object', async () => {
+    renderSection(['TILING'], 'PRO');
+    fireEvent.click(await screen.findByRole('button', { name: /Скласти кошторис із замірів/ }));
+    expect(await screen.findByText('sketch estimate opened')).toBeTruthy();
+  });
+
+  it('FREE: the entry wears «PRO» and opens the PRO door with its own trigger', async () => {
+    renderSection(['TILING'], 'FREE');
+    fireEvent.click(await screen.findByRole('button', { name: /Скласти кошторис із замірів/ }));
+    expect(upgradeApi.click).toHaveBeenCalledWith('SKETCH_ESTIMATE');
+    expect(screen.queryByText('sketch estimate opened')).toBeNull();
+  });
 });
 
 describe('MeasurementsSection — площі vs ⚡ Електрика', () => {

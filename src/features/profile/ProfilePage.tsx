@@ -328,6 +328,10 @@ export function ProfilePage() {
         />
         <PushRow />
         <TelegramRow />
+        <MenuRow icon="🔔" title={t('nudges.settings.title')} sub={t('nudges.settings.rowSub')}
+          onClick={() => navigate(routes.nudgeSettings)} />
+        <MenuRow icon="🧠" title={t('assistant.memory.title')} sub={t('assistant.memory.rowSub')}
+          onClick={() => navigate(routes.assistantMemory)} />
         <TelegramLoginRow />
         <OfflinePrefetchRow isPro={(me?.plan ?? 'FREE') !== 'FREE'} />
         <MenuRow

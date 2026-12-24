@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { routes } from '@/lib/config.ts';
 import { cn } from '@/lib/cn.ts';
 import { Button } from '@/components/Button.tsx';
 import { Fab } from '@/components/Fab.tsx';
@@ -113,11 +115,24 @@ export function MeasurementsSection({ objectId, readOnly = false }: { objectId: 
   // on Feature.SKETCH_IMPORT): FREE sees the button with a PRO badge, and it opens the teaser.
   const sketchAllowed = (me?.plan ?? 'FREE') !== 'FREE';
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [upgradeTrigger, setUpgradeTrigger] = useState<'SKETCH_IMPORT' | 'SKETCH_ESTIMATE'>('SKETCH_IMPORT');
+  const navigate = useNavigate();
   const openSketch = () => {
     if (sketchAllowed) {
       setSketchOpen(true);
     } else {
       void upgradeApi.click('SKETCH_IMPORT');
+      setUpgradeTrigger('SKETCH_IMPORT');
+      setUpgradeOpen(true);
+    }
+  };
+  // «Скласти кошторис» from the rooms (iteration-assistant-3) — PRO with the sketch; FREE sees it with «PRO».
+  const openEstimate = () => {
+    if (sketchAllowed) {
+      void navigate(routes.assistantSketch(objectId));
+    } else {
+      void upgradeApi.click('SKETCH_ESTIMATE');
+      setUpgradeTrigger('SKETCH_ESTIMATE');
       setUpgradeOpen(true);
     }
   };
@@ -385,8 +400,25 @@ export function MeasurementsSection({ objectId, readOnly = false }: { objectId: 
           // Dragging a room between floors only makes sense once there is more than one group.
           const canDrag = floors.length > 1;
 
+          const measured = areaRooms.some(({ areaItems }) => areaItems.some((i) => i.type === 'SURFACE'));
           return (
             <div className="space-y-3">
+              {measured && !readOnly && (
+                <button type="button" onClick={openEstimate}
+                  className="flex min-h-[52px] w-full items-center gap-3 rounded-card border border-brand bg-brand-soft p-3 text-left">
+                  <span className="text-xl" aria-hidden="true">🧾</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-bold text-primary">
+                      {t('assistant.sketch.entry')}
+                      {!sketchAllowed && (
+                        <span className="ml-1.5 rounded bg-surface px-1.5 py-0.5 text-[10px] font-bold text-brand">PRO</span>
+                      )}
+                    </span>
+                    <span className="block text-xs text-muted">{t('assistant.sketch.entryHint')}</span>
+                  </span>
+                  <span className="text-lg text-brand" aria-hidden="true">›</span>
+                </button>
+              )}
               {floors.map((floor) => {
                 const group = areaRooms.filter(({ room }) => room.floor === floor);
                 const groupArea = group.reduce((s, { room }) => s + roomPrimaryArea(room), 0);
@@ -654,9 +686,10 @@ export function MeasurementsSection({ objectId, readOnly = false }: { objectId: 
           setImportOpen(true);
         } : undefined}
         onAddRoomManually={() => setRoomModalOpen(true)}
-        onUpgradeRequired={() => setUpgradeOpen(true)}
+        onUpgradeRequired={() => { setUpgradeTrigger('SKETCH_IMPORT'); setUpgradeOpen(true); }}
+        onCommitted={() => void navigate(routes.assistantSketch(objectId))}
       />
-      <UpgradeIntentModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} trigger="SKETCH_IMPORT" />
+      <UpgradeIntentModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} trigger={upgradeTrigger} />
 
       <ProjectImportSheet
         open={importOpen}

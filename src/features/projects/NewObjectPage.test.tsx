@@ -52,6 +52,14 @@ beforeEach(() => {
 // as a 2nd arg (the X-Entity-Uuid for idempotent offline replay). Offline queueing is covered in
 // useProjects.test / useClients.test.
 describe('NewObjectPage', () => {
+  it('offers «Написати» across the whole width, and no PRO+ tile (owner, 2026-12-24 — PRO+ is on the tariffs only)', () => {
+    renderPage();
+    expect(screen.queryByText(/PRO\+/)).toBeNull();
+    expect(screen.queryByText('Є проєкт')).toBeNull();
+    const write = screen.getByText(/Написати/).closest('button');
+    expect(write?.className).toContain('w-full');
+  });
+
   it('creates an object with NO client (default) and opens it', async () => {
     vi.mocked(projectsApi.create).mockResolvedValue(proj);
 

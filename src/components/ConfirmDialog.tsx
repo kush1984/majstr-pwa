@@ -12,6 +12,7 @@ export function ConfirmDialog({
   onConfirm,
   onClose,
   history,
+  tone = 'danger',
 }: {
   open: boolean;
   title: string;
@@ -22,6 +23,8 @@ export function ConfirmDialog({
   onClose: () => void;
   /** See `Modal`'s `history` — off for the question a blocked «Назад» raises. */
   history?: boolean;
+  /** `danger` (the default — deleting) or `primary` for a confirmation that destroys nothing («Так, погодив»). */
+  tone?: 'danger' | 'primary';
 }) {
   const { t } = useTranslation();
   return (
@@ -35,7 +38,7 @@ export function ConfirmDialog({
           fullWidth
           loading={loading}
           onClick={onConfirm}
-          className="bg-danger text-white hover:bg-danger focus-visible:ring-danger"
+          className={tone === 'danger' ? 'bg-danger text-white hover:bg-danger focus-visible:ring-danger' : undefined}
         >
           {confirmLabel ?? t('common.delete')}
         </Button>

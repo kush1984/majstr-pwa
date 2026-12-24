@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { estimatesApi } from '@/api/estimates.ts';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/Button.tsx';
 import { Spinner } from '@/components/Spinner.tsx';
@@ -44,6 +44,41 @@ export function InboxPage() {
   const speech = useSpeechDictation({
     onFinal: (heard) => setText((old) => (old.trim() ? `${old.trim()} ${heard}` : heard)),
   });
+  // «🎤 Записати» on the home card (2026-12-24): the microphone is on when he arrives. Without recognition (or once it
+  // is refused) the cursor is in the field with the keyboard's 🎤 hint, as on «Розкажіть». `?mic=1` goes only once
+  // the outcome is known — listening, or not available (review 4).
+  const [params, setParams] = useSearchParams();
+  const micAsked = params.get('mic') === '1';
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const micTried = useRef(false);
+  const [keyboardHint, setKeyboardHint] = useState(false);
+  const { available: micAvailable, listening: micListening, start: micStart } = speech;
+  useEffect(() => {
+    if (!micAsked) return;
+    if (micListening) {
+      setParams({}, { replace: true });
+      return;
+    }
+    if (micAvailable && !micTried.current) {
+      micTried.current = true;
+      micStart();
+      return;
+    }
+    if (!micAvailable) {
+      setKeyboardHint(true);
+      fieldRef.current?.focus();
+      setParams({}, { replace: true });
+    }
+  }, [micAsked, setParams, micAvailable, micListening, micStart]);
+  // The browser answers the microphone AFTER start() (listening is already true, ?mic=1 already gone): a «Записати»
+  // start refused later (denied, no device) still ends with the cursor in the field and the hint (review round 2).
+  const micBlocked = speech.blocked;
+  useEffect(() => {
+    if (micTried.current && micBlocked !== null) {
+      setKeyboardHint(true);
+      fieldRef.current?.focus();
+    }
+  }, [micBlocked]);
 
   const submit = () => {
     const note = text.trim();
@@ -87,6 +122,7 @@ export function InboxPage() {
           onSubmit={(e) => { e.preventDefault(); submit(); }}
         >
           <textarea
+            ref={fieldRef}
             rows={3}
             maxLength={2000}
             value={text}
@@ -95,6 +131,9 @@ export function InboxPage() {
             aria-label={t('inbox.placeholder')}
             className="w-full resize-none bg-transparent text-base text-primary placeholder:text-muted focus:outline-none"
           />
+          {keyboardHint && !speech.listening && (
+            <p className="mb-2 text-xs text-muted">{t('assistant.tell.keyboardMic')}</p>
+          )}
           {speech.listening && speech.interim && (
             <p className="mb-2 text-sm italic text-muted">{speech.interim}</p>
           )}

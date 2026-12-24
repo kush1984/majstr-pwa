@@ -12,4 +12,11 @@ export const upgradeApi = {
       .then(() => undefined)
       .catch(() => undefined);
   },
+  /** The painted-door «що б ти хотів?» text; `trigger` = the door (PRO_PLUS). Best-effort like `click`. */
+  interest(reason: string | null, trigger?: string): Promise<void> {
+    return api
+      .post('/api/upgrade/interest', { reason, trigger: trigger ?? null })
+      .then(() => undefined)
+      .catch(() => undefined);
+  },
 };

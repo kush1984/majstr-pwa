@@ -374,9 +374,20 @@ export function ProjectDetailPage() {
         title={justCreated ? t('projects.nextTitleCreated') : t('common.newEstimate')}
       >
         <div className="space-y-2">
+          {/* «Помічник» first (iteration-assistant-2a): tell the job, get the priced estimate on this object. */}
           <Button
             fullWidth
             className="py-3.5 text-base"
+            onClick={() => {
+              closeChoice();
+              void navigate(`${routes.assistant}?project=${encodeURIComponent(project.data.id)}`);
+            }}
+          >
+            🎤 {t('assistant.entry.inObject')}
+          </Button>
+          <Button
+            fullWidth
+            variant="secondary"
             onClick={() => {
               setEstimateChoiceOpen(false);
               setTemplatePickerOpen(true);
@@ -800,7 +811,11 @@ function EstimateRow({
           </div>
           <div className="mt-1.5 flex items-center gap-2">
             <Badge variant={ESTIMATE_STATUS_VARIANT[summary.status]}>
-              {t('status.estimate.' + summary.status)}
+              {summary.status === 'DRAFT' && summary.textSentAt
+                ? t('status.estimate.textSent')
+                : summary.status === 'SIGNED' && summary.agreedOffline
+                  ? t('status.estimate.agreedOffline')
+                  : t('status.estimate.' + summary.status)}
             </Badge>
             <span className="ml-auto text-xs text-muted">
               {full.data ? t('projects.itemsCount', { count: full.data.items.length }) : '…'}

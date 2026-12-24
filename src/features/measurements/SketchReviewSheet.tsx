@@ -59,6 +59,7 @@ export function SketchReviewSheet({
   onPrintedPlan,
   onAddRoomManually,
   onUpgradeRequired,
+  onCommitted,
 }: {
   open: boolean;
   onClose: () => void;
@@ -76,6 +77,8 @@ export function SketchReviewSheet({
   onAddRoomManually?: () => void;
   /** The server answered 403 UPGRADE_REQUIRED (a FREE account): the PRO teaser, not an error. */
   onUpgradeRequired?: () => void;
+  /** The rooms are saved and the photo question answered: «Скласти кошторис?» comes next (iteration-assistant-3). */
+  onCommitted?: () => void;
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -291,6 +294,7 @@ export function SketchReviewSheet({
       }
     }
     close();
+    onCommitted?.();
   };
 
   return (

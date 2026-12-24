@@ -13,6 +13,7 @@ import { billingApi } from '@/api/billing.ts';
 import { cn } from '@/lib/cn.ts';
 import { routes } from '@/lib/config.ts';
 import { usePlanLimits } from '@/features/plan/usePlanLimits.ts';
+import { ProPlusSheet } from './ProPlusSheet.tsx';
 import type { BillingPeriod } from '@/api/types.ts';
 
 export type PurchaseTab = 'pro' | 'object';
@@ -49,6 +50,7 @@ export function UpgradeIntentModal({ open, onClose, mode = 'pro', trigger, unloc
   const [email, setEmail] = useState<'checking' | 'verified' | 'unverified'>(
     me?.emailVerified ? 'verified' : 'checking');
   const [busy, setBusy] = useState(false);
+  const [proPlusOpen, setProPlusOpen] = useState(false);
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [period, setPeriod] = useState<BillingPeriod>('MONTH');
   // Default ON — the price + cadence are shown right next to it (honest opt-in),
@@ -182,7 +184,8 @@ export function UpgradeIntentModal({ open, onClose, mode = 'pro', trigger, unloc
 
   return (
     <>
-    <Modal open={open} onClose={onClose} title={t(title)}>
+    {/* Hidden, not stacked, while PRO+ is open: two sheets share one «назад», and Escape closed this one under it. */}
+    <Modal open={open && !proPlusOpen} onClose={onClose} title={t(title)}>
       <div className="space-y-3">
         {withTabs && (
           <div role="tablist" className="grid grid-cols-2 gap-2">
@@ -246,6 +249,19 @@ export function UpgradeIntentModal({ open, onClose, mode = 'pro', trigger, unloc
                 </button>
               ))}
             </div>
+
+            {/* PRO+ «Готуємо» (iteration-assistant-5) beside PRO — what is coming, nothing to pay. */}
+            <button type="button" onClick={() => setProPlusOpen(true)}
+              className="flex w-full items-center gap-3 rounded-xl border border-dashed border-border bg-surface p-3 text-left">
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 text-sm font-semibold text-primary">
+                  <span className="rounded bg-ink px-1 py-0.5 text-[10px] font-bold text-white">PRO+</span>
+                  {t('proPlus.cardTitle')}
+                </span>
+                <span className="mt-0.5 block text-xs text-muted">{t('proPlus.cardText')}</span>
+              </span>
+              <span className="text-lg text-muted" aria-hidden="true">›</span>
+            </button>
 
             {autoRenewAvailable && (
               <label className="flex items-start gap-2.5 rounded-xl bg-surface p-3 text-sm text-primary">
@@ -318,6 +334,7 @@ export function UpgradeIntentModal({ open, onClose, mode = 'pro', trigger, unloc
     {verifyOpen && (
       <EmailVerifyModal open onClose={() => setVerifyOpen(false)} />
     )}
+    <ProPlusSheet open={open && proPlusOpen} onClose={() => setProPlusOpen(false)} />
     </>
   );
 }

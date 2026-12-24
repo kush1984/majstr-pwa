@@ -1,4 +1,5 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
+import { withErrorScreen } from './RouteErrorScreen.tsx';
 import { LandingPage } from '@/features/landing/LandingPage.tsx';
 import { ProtectedRoute, PublicOnlyRoute } from './ProtectedRoute.tsx';
 import { lazyPage } from './lazyPage.ts';
@@ -16,6 +17,10 @@ const DashboardPage = lazyPage(
   (m) => m.DashboardPage,
 );
 const ProjectsPage = lazyPage(() => import('@/features/projects/ProjectsPage.tsx'), (m) => m.ProjectsPage);
+const AssistantPage = lazyPage(() => import('@/features/assistant/AssistantPage.tsx'), (m) => m.AssistantPage);
+const NudgeSettingsPage = lazyPage(() => import('@/features/nudges/NudgeSettingsPage.tsx'), (m) => m.NudgeSettingsPage);
+const AssistantMemoryPage = lazyPage(() => import('@/features/assistant/AssistantMemoryPage.tsx'), (m) => m.AssistantMemoryPage);
+const SketchEstimatePage = lazyPage(() => import('@/features/assistant/SketchEstimatePage.tsx'), (m) => m.SketchEstimatePage);
 const ProjectDetailPage = lazyPage(
   () => import('@/features/projects/ProjectDetailPage.tsx'),
   (m) => m.ProjectDetailPage,
@@ -173,6 +178,8 @@ export const appRoutes: RouteObject[] = [
       { path: routes.templates, element: <TemplatesPage /> },
       { path: routes.regionalPrices, element: <RegionalPricesPage /> },
       { path: routes.profile, element: <ProfilePage /> },
+      { path: routes.nudgeSettings, element: <NudgeSettingsPage /> },
+      { path: routes.assistantMemory, element: <AssistantMemoryPage /> },
     ],
   },
   {
@@ -184,6 +191,9 @@ export const appRoutes: RouteObject[] = [
       { path: routes.newEstimate, element: <Navigate to={routes.newObject} replace /> },
       // Static '/projects/new' ranks above the '/projects/:id' detail route.
       { path: routes.newObject, element: <NewObjectPage /> },
+      { path: routes.assistant, element: <AssistantPage /> },
+      { path: '/projects/assistant/sketch', element: <SketchEstimatePage /> },
+      { path: '/projects/assistant/:sessionId', element: <AssistantPage /> },
       // Static '/catalog/import' ranks above nothing dynamic, but keep it here as a
       // full-screen wizard (its own back button), not inside the tab shell.
       // «Імпортувати прайс» became part of «Перенести в Majstr» (2026-11-20): an old link still lands.
@@ -227,4 +237,5 @@ export const appRoutes: RouteObject[] = [
   { path: '*', element: <Navigate to={routes.home} replace /> },
 ];
 
-export const router = createBrowserRouter(appRoutes);
+// One pathless root with the app's own error screen: a screen that throws never shows the router's default page.
+export const router = createBrowserRouter(withErrorScreen(appRoutes));

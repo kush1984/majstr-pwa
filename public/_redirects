@@ -40,6 +40,8 @@
 /welcome               /               200
 /inbox                 /               200
 /profile               /               200
+/profile/nudges        /               200
+/profile/assistant-memory /               200
 /templates             /               200
 /projects              /               200
 /projects/*            /               200

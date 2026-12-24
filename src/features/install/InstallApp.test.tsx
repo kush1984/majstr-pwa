@@ -64,7 +64,7 @@ describe('the home card — when', () => {
     render(<Wrapper><InstallAppCard /></Wrapper>);
     fireEvent.click(screen.getByRole('button', { name: 'Не зараз' }));
 
-    expect(screen.queryByText('Постав Majstr на телефон')).toBeNull();
+    expect(screen.queryByText('Поставте Majstr на телефон')).toBeNull();
     const { result } = renderHook(() => useInstallCardVisible(), { wrapper: wrapper(1) });
     expect(result.current).toBe(false);
   });
@@ -81,7 +81,7 @@ describe('the home card — what a tap does', () => {
     const Wrapper = wrapper(1);
     render(<Wrapper><InstallAppCard /></Wrapper>);
 
-    expect(screen.getByText("Постав Majstr на комп'ютер")).toBeTruthy();
+    expect(screen.getByText("Поставте Majstr на компʼютер")).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Встановити' }));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Готово! Majstr — на вашому екрані.'));

@@ -380,8 +380,10 @@ one-line summary — keep the item in the file as a record.
   endpoint, but that's also a backend change.
 
 ### Cloudflare Web Analytics beacon vs the CSP — decide before 2026-12-31
-- **Status:** OPEN — 2026-11-30: the owner keeps the beacon for now; the `cspHeaders.test.ts` deadline moved
-  to 2026-12-31 with the reason beside it. Order stays: beacon off in Cloudflare, then enforce the CSP.
+- **Status:** RESOLVED — 2026-12-23 (1.116.7): the owner keeps the beacon; option (b) — it is allowed in
+  `public/_headers` and the CSP is enforced. 1.116.8 (2026-12-24) added the Meta Pixel the same way
+  (connect.facebook.net, www.facebook.com; its clientParamBuilder from jsdelivr/unpkg stays blocked on purpose).
+  A new GTM tag that loads from a new origin needs an entry there, or it is blocked for real.
 - **Since:** 2026-11-02 (first CSP report in Sentry: JAVASCRIPT-REACT-B)
 - **Context:** Cloudflare injects `static.cloudflareinsights.com/beacon.min.js` at the edge
   (Web Analytics, automatic setup). Our policy does not list it, so every page load reports a
