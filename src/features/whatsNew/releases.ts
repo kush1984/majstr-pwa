@@ -23,6 +23,8 @@ export interface Release {
 }
 
 export const RELEASES: Release[] = [
+  // CSP lets WebAssembly compile ('wasm-unsafe-eval'): a designer's .7z unpacks again. Nothing else changes.
+  { version: '1.116.10', technical: true },
   // GTM's Meta Pixel no longer asks the CSP-blocked CDNs for clientParamBuilder: nothing a master sees changes.
   { version: '1.116.9', technical: true },
   // Content-Security-Policy lets the Meta Pixel through; the privacy policy names Meta: nothing a master sees changes.

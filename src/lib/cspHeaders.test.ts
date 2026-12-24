@@ -51,6 +51,11 @@ describe('public/_headers', () => {
     expect(headers).not.toContain('Content-Security-Policy-Report-Only');
   });
 
+  it('lets WebAssembly compile (7z-wasm), never plain eval', () => {
+    expect(directive('script-src')).toContain("'wasm-unsafe-eval'");
+    expect(directive('script-src')).not.toContain("'unsafe-eval'");
+  });
+
   it("lets Cloudflare's beacon run and report (owner keeps Web Analytics on)", () => {
     expect(directive('script-src')).toContain('https://static.cloudflareinsights.com');
     expect(directive('connect-src')).toContain('https://cloudflareinsights.com');

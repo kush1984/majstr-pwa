@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
 /**
  * Would the policy in public/_headers break the app if it were enforced? Cloudflare applies that file and
@@ -48,3 +49,70 @@ for (const path of ['/', '/login', '/register', '/privacy']) {
     expect([...violations, ...recorded]).toEqual([]);
   });
 }
+
+/**
+ * A designer's .7z is unpacked in the browser by 7z-wasm — WebAssembly, which a script-src without
+ * 'wasm-unsafe-eval' refuses to compile (2026-12-24: the enforced policy broke it). The production bundle
+ * keeps extract7z inside a page chunk without exporting it, so the REAL src/lib/projectDocs.ts is built here
+ * by the same Vite (the wasm as its own file, as in production), served from the app's own origin, and run
+ * on a page under the policy against a real archive.
+ */
+test('extract7z unpacks a .7z under the enforced policy', async ({ page }) => {
+  // The archive: made here with the same 7z-wasm (node has no CSP).
+  const { default: SevenZip } = await import('7z-wasm');
+  const sz = await SevenZip({ print: () => {}, printErr: () => {} });
+  sz.FS.mkdir('/in');
+  sz.FS.writeFile('/in/plan.pdf', new TextEncoder().encode('%PDF-1.4 plan'));
+  sz.callMain(['a', '/a.7z', '/in/plan.pdf']);
+  const archive = Array.from(sz.FS.readFile('/a.7z'));
+
+  const out = mkdtempSync(join(tmpdir(), 'majstr-7z-'));
+  const { build } = await import('vite');
+  await build({
+    configFile: false,
+    logLevel: 'silent',
+    base: '/__7z/',
+    resolve: { alias: { '@': resolve(process.cwd(), 'src') } },
+    build: {
+      outDir: out,
+      emptyOutDir: true,
+      assetsInlineLimit: 0,
+      rollupOptions: {
+        input: resolve(process.cwd(), 'src/lib/projectDocs.ts'),
+        preserveEntrySignatures: 'exports-only',
+        output: { entryFileNames: 'entry.js' },
+      },
+    },
+  });
+
+  const violations: string[] = [];
+  page.on('console', (message) => {
+    if (message.text().includes('Content Security Policy')) violations.push(message.text());
+  });
+  await page.route('**/__7z/**', async (route) => {
+    const file = join(out, new URL(route.request().url()).pathname.replace(/^\/__7z\//, ''));
+    const type = file.endsWith('.wasm') ? 'application/wasm' : 'text/javascript';
+    await route.fulfill({ status: 200, contentType: type, body: readFileSync(file) });
+  });
+  await page.route('**/*', async (route) => {
+    if (route.request().resourceType() !== 'document') {
+      await route.fallback();
+      return;
+    }
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': policy } });
+  });
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+
+  const names = await page.evaluate(async (bytes) => {
+    const entry = '/__7z/entry.js'; // a variable: the module exists only in the browser, not for tsc
+    const mod = (await import(/* @vite-ignore */ entry)) as {
+      extract7z: (b: Uint8Array) => Promise<Record<string, Uint8Array>>;
+    };
+    return Object.keys(await mod.extract7z(new Uint8Array(bytes)));
+  }, archive);
+
+  expect(names.some((n) => n.endsWith('plan.pdf'))).toBe(true);
+  expect(violations).toEqual([]);
+});
