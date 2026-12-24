@@ -1,8 +1,6 @@
-import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { AssistantView } from '@/api/types.ts';
 import { Button } from '@/components/Button.tsx';
-import { routes } from '@/lib/config.ts';
 import { formatMoney } from '@/lib/format.ts';
 import { Bottom } from './TellStep.tsx';
 
@@ -10,9 +8,8 @@ import { Bottom } from './TellStep.tsx';
  * «Ціну надіслано!» (iteration-assistant-2a): how long it took from the first word, and what is already made —
  * only what exists (the object, the estimate); nothing is promised that the app has not done.
  */
-export function DoneStep({ view }: { view: AssistantView }) {
+export function DoneStep({ view, onToObject }: { view: AssistantView; onToObject: () => void }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const seconds = view.seconds ?? 0;
   const took = seconds >= 60
     ? t('assistant.done.minutes', { m: Math.floor(seconds / 60), s: seconds % 60 })
@@ -50,7 +47,7 @@ export function DoneStep({ view }: { view: AssistantView }) {
           <Button
             fullWidth
             className="py-3.5 text-base shadow-cta"
-            onClick={() => void navigate(view.projectId ? routes.project(view.projectId) : routes.projects)}
+            onClick={onToObject}
           >
             {t('assistant.done.toObject')}
           </Button>

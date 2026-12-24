@@ -1,5 +1,6 @@
+import { useGoBack } from '@/hooks/useGoBack.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient, onlineManager } from '@tanstack/react-query';
 import { photoMarkupApi, betaFeedbackApi } from '@/api/photoMarkup.ts';
@@ -78,7 +79,6 @@ export default function PhotoMarkupPage() {
   // Taken from this photo before, and the photo changed since: taking again adds it all once more.
   const [stepsEarlier, setStepsEarlier] = useState({ estimate: false, measurements: false });
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const qc = useQueryClient();
   const me = useMe();
   // Measurements are a PRO feature (temporarily open to FREE) — never offer a write the server refuses.
@@ -103,11 +103,13 @@ export default function PhotoMarkupPage() {
   const leavingOnPurpose = useRef(false);
   const blocker = useLeaveGuard(dirty, leavingOnPurpose);
 
+  // «←» and every exit = the system «Назад» (useGoBack); with no history, the object's «Фото».
   const back = `/projects/${projectId}?tab=photos`;
+  const goBack = useGoBack(back);
   const leave = useCallback(() => {
     leavingOnPurpose.current = true;
-    void navigate(back, { replace: true });
-  }, [navigate, back]);
+    goBack();
+  }, [goBack]);
   const onEditorChange = useCallback((s: { layer: MarkupLayer; hiddenWorks: boolean; dirty: boolean }) => {
     setDirty(s.dirty);
     if (s.dirty) writeMarkupDraft(photoId, s.layer, s.hiddenWorks);
@@ -277,13 +279,13 @@ export default function PhotoMarkupPage() {
   };
 
   if (photos.data && queuedPhotos.ready && !photo) {
-    return <Notice text={t('markup.notFound')} onBack={() => { void navigate(back, { replace: true }); }} />;
+    return <Notice text={t('markup.notFound')} onBack={goBack} />;
   }
   if (loaded.status === 'offline') {
-    return <Notice text={t('markup.offlineNoPhoto')} onBack={() => { void navigate(back, { replace: true }); }} />;
+    return <Notice text={t('markup.offlineNoPhoto')} onBack={goBack} />;
   }
   if (loaded.status === 'error') {
-    return <Notice text={loaded.message || t('markup.loadError')} onBack={() => { void navigate(back, { replace: true }); }} />;
+    return <Notice text={loaded.message || t('markup.loadError')} onBack={goBack} />;
   }
   if (loaded.status === 'loading' || !photo) {
     return (

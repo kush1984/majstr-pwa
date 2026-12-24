@@ -23,6 +23,8 @@ export interface Release {
 }
 
 export const RELEASES: Release[] = [
+  // «←» = the system «Назад» on every full-screen page (useGoBack, 2026-12-25): a fix, so a technical release.
+  { version: '1.117.1', technical: true },
   { version: '1.117.0', items: [{ id: 'assistantTell', to: '/projects/assistant' }, { id: 'assistantSend' }, { id: 'assistantSketch' }] },
 
   // CSP lets WebAssembly compile ('wasm-unsafe-eval'): a designer's .7z unpacks again. Nothing else changes.

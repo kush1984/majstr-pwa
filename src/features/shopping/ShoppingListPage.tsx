@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/Button.tsx';
 import { Input } from '@/components/Input.tsx';
@@ -22,6 +22,7 @@ import { shoppingApi } from '@/api/shopping.ts';
 import { UNITS } from '@/api/types.ts';
 import type { ShoppingListItemResponse, Unit } from '@/api/types.ts';
 import { useShoppingActions, useShoppingList } from './useShoppingList.ts';
+import { useGoBack } from '@/hooks/useGoBack.ts';
 
 /**
  * «Список покупок» — what to buy for this object, one screen, no prices.
@@ -46,7 +47,6 @@ import { useShoppingActions, useShoppingList } from './useShoppingList.ts';
  */
 export function ShoppingListPage() {
   const { projectId = '' } = useParams();
-  const navigate = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
 
@@ -72,6 +72,7 @@ export function ShoppingListPage() {
     [items],
   );
   const back = (location.state as { from?: string } | null)?.from ?? routes.project(projectId);
+  const goBack = useGoBack(back);
   const archived = Boolean(list.data?.archivedAt);
 
   // WHICH WAY to tick is the hook's call, read off the cache at write time — the screen only says
@@ -122,7 +123,7 @@ export function ShoppingListPage() {
         <div className="mb-4 flex items-center gap-3">
           <button
             type="button"
-            onClick={() => navigate(back)}
+            onClick={goBack}
             aria-label={t('common.back')}
             className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-surface-sunken text-lg text-primary"
           >

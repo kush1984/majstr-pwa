@@ -1,3 +1,4 @@
+import { useGoBack } from '@/hooks/useGoBack.ts';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { routes } from '@/lib/config.ts';
@@ -9,11 +10,13 @@ import { routes } from '@/lib/config.ts';
  * English translation is a logged TODO.
  */
 export function PrivacyPage() {
+  // «←» = the system «Назад»: from «Профіль» back there, from the landing back to it (useGoBack).
+  const goBack = useGoBack(routes.home);
   const { t } = useTranslation();
   return (
     <div className="min-h-dvh bg-canvas">
       <div className="mx-auto max-w-2xl px-5 pb-16 pt-6 sm:px-6">
-        <Link to={routes.home} className="mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-brand">
+        <Link to={routes.home} onClick={(e) => { e.preventDefault(); goBack(); }} className="mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-brand">
           ← {t('privacy.back')}
         </Link>
 

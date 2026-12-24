@@ -1,3 +1,4 @@
+import { useGoBack } from '@/hooks/useGoBack.ts';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -178,6 +179,7 @@ export function CashFlowPage() {
    * his own section, and that is where he goes looking for it.</p>
    */
   const back = (location.state as { from?: string } | null)?.from ?? routes.profile;
+  const goBack = useGoBack(back);
 
   const failed = flow.isError && !flow.data;
 
@@ -189,7 +191,7 @@ export function CashFlowPage() {
         <div className="mb-4 flex items-center gap-3">
           <button
             type="button"
-            onClick={() => navigate(back)}
+            onClick={goBack}
             aria-label={t('common.back')}
             className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-surface-sunken text-lg text-primary"
           >

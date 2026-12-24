@@ -1,3 +1,4 @@
+import { useGoBack } from '@/hooks/useGoBack.ts';
 import {
   useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent,
 } from 'react';
@@ -112,6 +113,10 @@ export function EstimateEditorPage() {
   const { t } = useTranslation();
   const estimate = useEstimate(id);
   const projectId = estimate.data?.projectId ?? '';
+  // «←» = the system «Назад» (useGoBack): back where he came from — the object's tab, «Ціна» of «Помічника»…
+  // With no history, the SAME object tab he opened it from (economy-nav-and-discount, `?from=`).
+  const backUrl = resolveBackUrl(projectId, fromTab);
+  const goBack = useGoBack(backUrl);
   const project = useProject(projectId);
   const photos = usePhotos(projectId);
   const updateItem = useUpdateItem(id);
@@ -377,11 +382,6 @@ export function EstimateEditorPage() {
     if (asked) continueAfterZero(asked, null);
   };
 
-  // Returns to the SAME object tab the master opened this estimate from (economy-nav-and-discount
-  // iteration) — `fromTab` came in on this page's own URL, so this works identically whether the
-  // master uses this in-app button or the browser's own back (which restores that URL directly).
-  const backUrl = resolveBackUrl(projectId, fromTab);
-  const goBack = () => navigate(backUrl);
 
   // The actual download, given the receipts the master chose to attach ([] = none). Shared by the
   // direct path (no receipts) and the picker sheet.
@@ -524,7 +524,7 @@ export function EstimateEditorPage() {
     try {
       await deleteEstimate.mutateAsync();
       toast.success(t('estimate.estimateDeleted'));
-      void navigate(backUrl, { replace: true });
+      goBack();
     } catch (err) {
       toast.error(toAppError(err).message);
     }

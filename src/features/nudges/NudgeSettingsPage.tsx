@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { useGoBack } from '@/hooks/useGoBack.ts';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { nudgesApi } from '@/api/nudges.ts';
@@ -16,7 +16,7 @@ const ORDER: NudgeKind[] = ['CLIENT_SILENT', 'ACT_NOT_SIGNED', 'ESTIMATE_NOT_SEN
 /** «Я → Підказки» (iteration-assistant-4): a switch per kind, and what he muted with «Повернути». */
 export function NudgeSettingsPage() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const goBack = useGoBack(routes.profile);
   const qc = useQueryClient();
   const prefs = useQuery({ queryKey: PREFS_KEY, queryFn: nudgesApi.prefs });
 
@@ -32,7 +32,7 @@ export function NudgeSettingsPage() {
   return (
     <div className="mx-auto max-w-xl px-4 pb-8 pt-4">
       <div className="mb-4 flex items-center gap-3">
-        <button type="button" aria-label={t('common.back')} onClick={() => void navigate(routes.profile)}
+        <button type="button" aria-label={t('common.back')} onClick={goBack}
           className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-surface-sunken text-lg text-primary">←</button>
         <h1 className="text-xl font-extrabold tracking-tight text-primary">{t('nudges.settings.title')}</h1>
       </div>

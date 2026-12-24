@@ -1,3 +1,4 @@
+import { useGoBack } from '@/hooks/useGoBack.ts';
 import { useEffect, useState } from 'react';
 import { TEMP_FREE_GETS_ESTIMATE_IMPORT } from '@/features/plan/tempFreeUnlocks.ts';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -77,6 +78,7 @@ export function resolveTab(tabParam: string | null): Tab {
 export function ProjectDetailPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
+  const goBack = useGoBack(routes.projects);
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { guard } = useOnlineGuard(); // for the server-only actions (portal share)
@@ -456,7 +458,7 @@ export function ProjectDetailPage() {
       <div className="mb-3 flex items-center gap-3">
         <button
           type="button"
-          onClick={() => navigate(routes.projects)}
+          onClick={goBack}
           aria-label={t('common.back')}
           className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface-sunken text-lg text-primary"
         >

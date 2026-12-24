@@ -1,3 +1,4 @@
+import { useGoBack } from '@/hooks/useGoBack.ts';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { estimatesApi } from '@/api/estimates.ts';
@@ -36,6 +37,7 @@ const isMoney = (kind: InboxItemKind) => kind === 'EXPENSE' || kind === 'INCOME'
 export function InboxPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const goBack = useGoBack(routes.home);
   const inbox = useInbox();
   const telegram = useTelegram();
   const actions = useInboxActions();
@@ -102,7 +104,7 @@ export function InboxPage() {
         <div className="mb-4 flex items-center gap-3">
           <button
             type="button"
-            onClick={() => navigate(routes.home)}
+            onClick={goBack}
             aria-label={t('common.back')}
             className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-surface-sunken text-lg text-primary"
           >

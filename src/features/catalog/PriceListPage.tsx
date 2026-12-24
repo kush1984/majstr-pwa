@@ -1,5 +1,5 @@
+import { useGoBack } from '@/hooks/useGoBack.ts';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/Button.tsx';
@@ -33,7 +33,7 @@ const SEARCH_FROM = 8;
  */
 export function PriceListPage() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const goBack = useGoBack(routes.catalog);
   const qc = useQueryClient();
   const { online } = useOnlineGuard();
   const catalog = useVisibleCatalog();
@@ -151,7 +151,7 @@ export function PriceListPage() {
     <>
       <button
         type="button"
-        onClick={() => navigate(routes.catalog)}
+        onClick={goBack}
         className="mb-2 -ml-1 min-h-[44px] px-1 text-sm font-semibold text-brand"
       >
         ← {t('catalog.title')}

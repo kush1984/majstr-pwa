@@ -124,6 +124,18 @@ function interceptPush(): void {
 
 function onPop(): void {
   syncToCurrent();
+  if (leaving) {
+    // The screen is going (useGoBack) and its sheets with it: none of them answers this pop — a sheet's own
+    // «close» may navigate again (ManualClose's «Ні» goes back too). Back on the SAME screen with no entry of
+    // ours under the browser = the leave guard refused (it returns exactly one step, onto the screen): the
+    // sheets still open get their entries again, so the system «Назад» keeps closing them.
+    if (window.location.pathname === leaving.path && currentModalId() === undefined) {
+      const restore = leaving.restore;
+      endLeaving();
+      if (restore) live.forEach((e) => pushEntry(e.id));
+    }
+    return;
+  }
   if (jumping) {
     endJump();
     live.filter((e) => !entries.includes(e.id)).forEach((e) => pushEntry(e.id));
@@ -148,6 +160,33 @@ function flush(): void {
   clearTimeout(jumpTimer);
   jumpTimer = setTimeout(endJump, JUMP_LANDS_WITHIN_MS);
   window.history.go(-n);
+}
+
+/** A screen leaving with sheets open (useGoBack) — see {@link leaveScreen}. */
+let leaving: { path: string; restore: boolean; timer: ReturnType<typeof setTimeout> } | null = null;
+/** The leave's own pops (there and, if refused, back) land well within this. */
+const LEAVE_LANDS_WITHIN_MS = 1000;
+
+function endLeaving(): void {
+  if (leaving) clearTimeout(leaving.timer);
+  leaving = null;
+}
+
+/**
+ * The screen is going back (useGoBack, owner 2026-12-25) with sheets still open: how many of OUR entries lie
+ * above it — the screen's own back is that many steps further. They are forgotten here, so a sheet closing in
+ * the same click (a confirm that deletes, then leaves) makes no second jump, and none of them answers the pops
+ * of this leave. 0 when the browser is not on one of ours. `onlyToTheScreen`: the caller steps down onto the
+ * screen itself (nothing of ours below it — it then replaces the screen), so landing there is no refusal.
+ */
+export function leaveScreen(onlyToTheScreen = false): number {
+  syncToCurrent();
+  if (currentModalId() === undefined || entries.length === 0) return 0;
+  const n = entries.length;
+  entries = [];
+  endLeaving();
+  leaving = { path: window.location.pathname, restore: !onlyToTheScreen, timer: setTimeout(endLeaving, LEAVE_LANDS_WITHIN_MS) };
+  return n;
 }
 
 /** A modal opened: push its entry. `onBack` runs when the browser leaves it (Back / swipe). */

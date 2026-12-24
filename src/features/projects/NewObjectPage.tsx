@@ -1,3 +1,4 @@
+import { useGoBack } from '@/hooks/useGoBack.ts';
 import { useRef, useState } from 'react';
 import { clearSessionDrafts, useSessionDraft } from '@/lib/sessionDraft.ts';
 import { useNavigate } from 'react-router-dom';
@@ -31,6 +32,7 @@ import { useQueryClient } from '@tanstack/react-query';
  */
 export function NewObjectPage() {
   const navigate = useNavigate();
+  const goBack = useGoBack(routes.projects);
   const { t } = useTranslation();
   const createClient = useCreateClient();
   const createProject = useCreateProject();
@@ -97,7 +99,7 @@ export function NewObjectPage() {
         <div className="mb-5 flex items-center gap-3">
           <button
             type="button"
-            onClick={() => navigate(routes.projects)}
+            onClick={goBack}
             aria-label={t('common.back')}
             className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface-sunken text-lg text-primary"
           >

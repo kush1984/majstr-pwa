@@ -1,3 +1,4 @@
+import { useGoBack } from '@/hooks/useGoBack.ts';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { TEMP_FREE_GETS_ESTIMATE_IMPORT } from '@/features/plan/tempFreeUnlocks.ts';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -75,6 +76,7 @@ export function EstimateImportPage() {
   const { data: me } = useMe();
   const [params] = useSearchParams();
   const projectId = params.get('projectId') ?? '';
+  const goBack = useGoBack(projectId ? routes.project(projectId) : routes.projects);
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
 
@@ -95,7 +97,7 @@ export function EstimateImportPage() {
       setStep('source');
       return;
     }
-    void navigate(projectId ? routes.project(projectId) : routes.projects);
+    goBack();
   };
 
   const onParsed = (res: EstimateImportParseResponse) => {

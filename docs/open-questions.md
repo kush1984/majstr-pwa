@@ -428,4 +428,13 @@ one-line summary — keep the item in the file as a record.
 
 ## Resolved
 
+### «←» led to a fixed screen and pushed — «Назад» walked in a circle
+- **Status:** RESOLVED
+- **Since:** 2026-12-25 (owner)
+- **Context:** every full-screen «←» navigated to a target written in code (object → list, act → object…) with a
+  push, so the system «Назад» returned to the screen just left; from an open sheet -1 only closed the sheet.
+- **Resolution:** 1.117.1 — `useGoBack(fallback)` on 21 pages and every «finished» exit; open sheets counted
+  (`modalHistory.leaveScreen`); «Помічник»'s «Ціна» knows how it was opened (`state.entry`). Tests:
+  `routes/backNavigation.test.tsx`, `hooks/useGoBack.sheets.test.tsx`.
+
 (nothing yet — when items close, move them here with a one-line resolution and the commit SHA)

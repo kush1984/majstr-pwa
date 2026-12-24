@@ -1,3 +1,4 @@
+import { useGoBack } from '@/hooks/useGoBack.ts';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { config, routes } from '@/lib/config.ts';
@@ -11,6 +12,8 @@ import { FREE_LIMITS, PLAN_PRICES, PRO_LIMITS } from '@/features/plan/planPrices
  * and `BillingProperties.days` — change them together.
  */
 export function OfferPage() {
+  // «←» = the system «Назад»: from «Профіль» back there, from the landing back to it (useGoBack).
+  const goBack = useGoBack(routes.home);
   const { t } = useTranslation();
   const mail = (
     <a href={`mailto:${config.supportEmail}`} className="text-brand underline">
@@ -20,7 +23,7 @@ export function OfferPage() {
   return (
     <div className="min-h-dvh bg-canvas">
       <div className="mx-auto max-w-2xl px-5 pb-16 pt-6 sm:px-6">
-        <Link to={routes.home} className="mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-brand">
+        <Link to={routes.home} onClick={(e) => { e.preventDefault(); goBack(); }} className="mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-brand">
           ← {t('offer.back')}
         </Link>
 

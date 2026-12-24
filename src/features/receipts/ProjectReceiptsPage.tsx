@@ -1,6 +1,6 @@
 import { editableReceiptLabel, isServerReceiptName } from '@/lib/receiptName.ts';
 import { useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/Button.tsx';
 import { Input } from '@/components/Input.tsx';
@@ -28,6 +28,7 @@ import {
 } from './useProjectReceipts.ts';
 import { useProjectReceiptBatch, type ProjectReceiptBatchChoice } from './useProjectReceiptBatch.ts';
 import type { ProjectReceiptResponse, ReceiptRecognizeResponse } from '@/api/types.ts';
+import { useGoBack } from '@/hooks/useGoBack.ts';
 
 interface ReceiptFormValue {
   label: string;
@@ -53,7 +54,6 @@ interface ReceiptFormValue {
  */
 export function ProjectReceiptsPage() {
   const { projectId = '' } = useParams();
-  const navigate = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
 
@@ -76,6 +76,7 @@ export function ProjectReceiptsPage() {
   // where its receipts live.
   const back = (location.state as { from?: string } | null)?.from
     ?? `${routes.project(projectId)}?tab=economy`;
+  const goBack = useGoBack(back);
 
   const onPick = (picked: FileList | null) => {
     const files = Array.from(picked ?? []);
@@ -208,7 +209,7 @@ export function ProjectReceiptsPage() {
         <div className="mb-4 flex items-center gap-3">
           <button
             type="button"
-            onClick={() => navigate(back)}
+            onClick={goBack}
             aria-label={t('common.back')}
             className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-surface-sunken text-lg text-primary"
           >

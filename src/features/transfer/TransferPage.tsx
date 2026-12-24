@@ -1,3 +1,4 @@
+import { useGoBack } from '@/hooks/useGoBack.ts';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { PLAN_LIMITS_KEY } from '@/features/plan/usePlanLimits.ts';
 import { useNavigate } from 'react-router-dom';
@@ -157,6 +158,7 @@ let keySeq = 0;
 export function TransferPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const goBack = useGoBack(routes.home);
   const qc = useQueryClient();
   const { data: me } = useMe();
   const { data: projects } = useProjects();
@@ -261,7 +263,7 @@ export function TransferPage() {
           <button
             type="button"
             aria-label={t('common.back')}
-            onClick={() => navigate(-1)}
+            onClick={goBack}
             className="flex h-11 w-11 items-center justify-center rounded-xl bg-surface-sunken text-lg text-primary"
           >
             ←

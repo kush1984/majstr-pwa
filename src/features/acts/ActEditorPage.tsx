@@ -19,6 +19,7 @@ import { Section } from '@/components/Section.tsx';
 import { Badge } from '@/components/Badge.tsx';
 import { toast } from '@/hooks/useToast.ts';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard.ts';
+import { useGoBack } from '@/hooks/useGoBack.ts';
 import { toAppError } from '@/api/errors.ts';
 import { track } from '@/lib/posthog.ts';
 import { actsApi } from '@/api/acts.ts';
@@ -160,6 +161,8 @@ export function ActEditorPage() {
   const act = useAct(id);
   const create = useCreateAct(searchParams.get('project') ?? '');
   const projectId = isNew ? (searchParams.get('project') ?? '') : (act.data?.projectId ?? '');
+  // «←» = the system «Назад» (useGoBack); with no history, the object's «Акти» (or the objects list).
+  const goBack = useGoBack(projectId ? routes.project(projectId) + '?tab=acts' : routes.projects);
   const progress = useActProgress(projectId, Boolean(projectId));
   const updateHeader = useUpdateActHeader(id, projectId);
   const replaceItems = useReplaceActItems(id, projectId);
@@ -572,13 +575,6 @@ export function ActEditorPage() {
   // Every state below keeps a way OUT (review P0-6): this is a full-screen route, and in the
   // installed PWA on an iPhone a spinner or an error with no «←» could only be left by killing the
   // app. Without the act there is no object to go back to, so history (or the objects list) it is.
-  const goBack = () => {
-    if (projectId) void navigate(routes.project(projectId) + '?tab=acts');
-    // The ROUTER's index, not `history.length`: that counts other sites and the entries an open
-    // sheet pushes (review P1-1), so «back» could leave the app or land on nothing.
-    else if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) void navigate(-1);
-    else void navigate(routes.projects);
-  };
   const waitingForAct = !isNew && !act.data;
   const waitingForProgress = Boolean(projectId) && !progress.data;
   if (waitingForAct || waitingForProgress) {
@@ -957,7 +953,7 @@ export function ActEditorPage() {
           header. «Зберегти» lives in the bar pinned to the BOTTOM instead (review P1-15) — in reach of
           the thumb at any depth of a long act, with its own spinner. */}
       <div className="mb-3 flex items-center gap-2">
-        <button type="button" onClick={() => navigate(routes.project(projectId) + '?tab=acts')}
+        <button type="button" onClick={goBack}
           aria-label={t('common.back')}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-sunken text-lg text-primary">←</button>
         {/* A new act has no number or status yet — both are the server's, minted on «Зберегти». */}
@@ -1391,7 +1387,7 @@ export function ActEditorPage() {
             void dropQueuedReceiptsOfAct(id).then(() => refreshQueued());
             // There is nothing left to save, so let the exit pass the leave guard.
             skipLeaveGuard.current = true;
-            void navigate(routes.project(projectId) + '?tab=acts');
+            goBack();
           },
           onError: (err) => toast.error(toAppError(err).message),
         })}

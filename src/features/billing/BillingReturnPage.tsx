@@ -105,9 +105,12 @@ export function BillingReturnPage() {
     void qc.invalidateQueries({ queryKey: PLAN_LIMITS_KEY });
   }, [done, qc]);
 
+  // Every way on from here REPLACES this page (owner, 2026-12-25): «←» on the object he opens never returns to
+  // the payment's answer.
   const cta = (
     <Link
       to={routes.home}
+      replace
       className="rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white"
     >
       {t('billing.toDashboard')}
@@ -123,6 +126,7 @@ export function BillingReturnPage() {
           <p className="text-sm text-secondary">{t('oneOffObject.unlockedBody')}</p>
           <Link
             to={routes.project(unlockId)}
+            replace
             className="rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white"
           >
             {t('oneOffObject.openObject')}
@@ -140,6 +144,7 @@ export function BillingReturnPage() {
           <p className="text-sm text-secondary">{t('oneOffObject.successBody')}</p>
           <Link
             to={routes.newObject}
+            replace
             className="rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white"
           >
             {t('oneOffObject.createNow')}

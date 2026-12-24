@@ -1,3 +1,4 @@
+import { useGoBack } from '@/hooks/useGoBack.ts';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -63,6 +64,7 @@ export function SketchEstimatePage() {
   const qc = useQueryClient();
   const [params] = useSearchParams();
   const projectId = params.get('project') ?? '';
+  const goBack = useGoBack(routes.project(projectId));
   const plan = useQuery({
     queryKey: ['assistant', 'sketch-plan', projectId],
     queryFn: () => assistantApi.sketchPlan(projectId),
@@ -105,7 +107,7 @@ export function SketchEstimatePage() {
     return <ErrorState error={plan.error} onRetry={() => void plan.refetch()} />;
   }
   const p = plan.data;
-  const toObject = () => void navigate(routes.project(projectId));
+  const toObject = goBack;
   const trades = p.trades;
   const mine = trades.filter((tr) => tr.mine);
   const more = trades.filter((tr) => !tr.mine);
@@ -150,7 +152,7 @@ export function SketchEstimatePage() {
       void qc.invalidateQueries({ queryKey: ['project-estimates'] });
       // «Ціна» opens at its top, not where the questions were scrolled to.
       window.scrollTo(0, 0);
-      void navigate(routes.assistantRun(view.id), { replace: true });
+      void navigate(routes.assistantRun(view.id), { replace: true, state: { entry: 'object' } });
     } catch (err) {
       const e = toAppError(err);
       if (e.code === 'UPGRADE_REQUIRED') {
@@ -163,7 +165,7 @@ export function SketchEstimatePage() {
       try {
         const made = await assistantApi.get(attempt);
         qc.setQueryData(['assistant', 'run', made.id], made);
-        void navigate(routes.assistantRun(made.id), { replace: true });
+        void navigate(routes.assistantRun(made.id), { replace: true, state: { entry: 'object' } });
         return;
       } catch {
         // not there: the error stands, the answers stay on the screen

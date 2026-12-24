@@ -51,7 +51,7 @@ export function AssistantResumeCard() {
           <span key={s} className={cn('h-1.5 rounded-full', i + 1 < n ? 'bg-ink' : i + 1 === n ? 'bg-brand' : 'bg-border')} />
         ))}
       </div>
-      <Button fullWidth className="mt-3" onClick={() => void navigate(routes.assistantRun(run.id))}>
+      <Button fullWidth className="mt-3" onClick={() => void navigate(routes.assistantRun(run.id), { state: { entry: 'resume' } })}>
         {t('assistant.resume.continue', { n, total: ASSISTANT_STEPS.length })}
       </Button>
     </div>

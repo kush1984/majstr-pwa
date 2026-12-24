@@ -1,5 +1,6 @@
+import { useGoBack } from '@/hooks/useGoBack.ts';
 import { useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/Button.tsx';
 import { Input } from '@/components/Input.tsx';
@@ -60,9 +61,9 @@ const NUDGE_MM = 5;
 export function TileLayoutPage() {
   const { id = '', itemId = '' } = useParams();
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const location = useLocation();
   const back = (location.state as { from?: string } | null)?.from ?? routes.estimate(id);
+  const goBack = useGoBack(back);
 
   const estimate = useEstimate(id);
   const item = estimate.data?.items.find((i) => i.id === itemId);
@@ -143,7 +144,7 @@ export function TileLayoutPage() {
         setOffer(true);
         return;
       }
-      void navigate(back);
+      goBack();
     } catch (err) {
       toast.error(toAppError(err).message);
     }
@@ -159,7 +160,7 @@ export function TileLayoutPage() {
         // The layout is saved; only the «do not ask again» mark was lost — he may be asked once more.
       }
     }
-    void navigate(back);
+    goBack();
   };
 
   /** «Зберегти в заміри»: a room with the walls and the floor as SURFACE elements, offline-safe. */
@@ -178,7 +179,7 @@ export function TileLayoutPage() {
       await save.mutateAsync({ itemId, req: toRequest(kept, result) });
       toast.success(t('tileLayout.measurementsSaved'));
       setOffer(false);
-      void navigate(back);
+      goBack();
     } catch (err) {
       toast.error(toAppError(err).message);
     } finally {
@@ -191,7 +192,7 @@ export function TileLayoutPage() {
     try {
       await remove.mutateAsync(itemId);
       toast.success(t('tileLayout.forgotten'));
-      void navigate(back);
+      goBack();
     } catch (err) {
       toast.error(toAppError(err).message);
     }
@@ -201,7 +202,7 @@ export function TileLayoutPage() {
     <div className="min-h-dvh bg-canvas pb-48">
       <div className="mx-auto max-w-xl px-4 pt-4 sm:px-6">
         <div className="mb-4 flex items-center gap-3">
-          <button type="button" onClick={() => void navigate(back)} aria-label={t('common.back')}
+          <button type="button" onClick={goBack} aria-label={t('common.back')}
             className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-surface-sunken text-lg text-primary">
             ←
           </button>
@@ -241,7 +242,7 @@ export function TileLayoutPage() {
             onSurfaces={() => update((d) => ({
               ...d, surfaces: [floorLine ? floor(t('tileLayout.floorName')) : wall(t('tileLayout.wallName', { n: 1 }))],
             }))}
-            onByArea={() => void navigate(back)}
+            onByArea={goBack}
           />
         )}
 
@@ -325,7 +326,7 @@ export function TileLayoutPage() {
       )}
 
       {/* Closing the sheet is not an answer: nothing is marked, and the next save asks again. */}
-      <Modal open={offer} onClose={() => { setOffer(false); void navigate(back); }} title={t('tileLayout.offerTitle')}>
+      <Modal open={offer} onClose={() => { setOffer(false); goBack(); }} title={t('tileLayout.offerTitle')}>
         <p className="text-sm text-muted">{t('tileLayout.offerText')}</p>
         <label htmlFor="tl-room" className="mb-1 mt-3 block text-xs font-medium text-muted">{t('tileLayout.offerRoom')}</label>
         <Input id="tl-room" value={roomName} onChange={(e) => setRoomName(e.target.value)} />

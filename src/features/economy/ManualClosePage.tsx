@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { actsApi } from '@/api/acts.ts';
@@ -13,6 +13,7 @@ import { Input } from '@/components/Input.tsx';
 import { Section } from '@/components/Section.tsx';
 import { Spinner } from '@/components/Spinner.tsx';
 import { toast } from '@/hooks/useToast.ts';
+import { useGoBack } from '@/hooks/useGoBack.ts';
 import { progressKey } from '@/features/acts/useActs.ts';
 import { invalidateObjectMoney } from '@/features/economy/useEconomy.ts';
 import { ESTIMATE_KEY } from '@/features/estimate/useEstimate.ts';
@@ -49,7 +50,6 @@ function categorize(lines: EstimateManualCloseLine[]): [string, EstimateManualCl
 export function ManualClosePage() {
   const { id = '' } = useParams();
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const qc = useQueryClient();
   const setProjectStatus = useSetProjectStatus();
 
@@ -72,7 +72,10 @@ export function ManualClosePage() {
     setSeeded(true);
   }, [data.data, seeded]);
 
-  const back = (projectId: string) => { void navigate(`${routes.project(projectId)}?tab=economy`); };
+  // «←» and the exit after saving = the system «Назад» (useGoBack): back where he came from, so «Назад» never
+  // returns to the finished form; with no history, the object's «Економіка».
+  const objectId = data.data?.projectId;
+  const back = useGoBack(objectId ? `${routes.project(objectId)}?tab=economy` : routes.projects);
 
   const save = useMutation({
     mutationFn: (lines: { estimateItemId: string; quantity: number }[]) => actsApi.saveManualClose(id, { lines }),
@@ -85,7 +88,7 @@ export function ManualClosePage() {
         setAskComplete(saved.projectId);
       } else {
         toast.success(t('manualClose.saved'));
-        back(saved.projectId);
+        back();
       }
     },
     onError: (err) => toast.error(toAppError(err).message),
@@ -109,7 +112,6 @@ export function ManualClosePage() {
   if (data.isError || !data.data) {
     return <ErrorState error={data.error} onRetry={() => void data.refetch()} />;
   }
-  const { projectId } = data.data;
 
   const toggleLine = (l: EstimateManualCloseLine) => setQty((q) => {
     const next = { ...q };
@@ -134,7 +136,7 @@ export function ManualClosePage() {
   return (
     <div className="ph-mask mx-auto max-w-2xl px-4 pb-44 pt-2 sm:px-6">
       <div className="mb-3 flex items-center gap-2">
-        <button type="button" onClick={() => back(projectId)} aria-label={t('common.back')}
+        <button type="button" onClick={back} aria-label={t('common.back')}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-sunken text-lg text-primary">←</button>
         <span className="truncate text-sm font-semibold text-primary">{t('manualClose.title')}</span>
       </div>
@@ -227,12 +229,12 @@ export function ManualClosePage() {
                 if (saved.status === 'COMPLETED') toast.success(t('manualClose.completed'));
               }).catch(() => undefined);
               setAskComplete(null);
-              back(pid);
+              back();
             },
             onError: (err) => toast.error(toAppError(err).message),
           });
         }}
-        onClose={() => { const pid = askComplete; setAskComplete(null); toast.success(t('manualClose.saved')); if (pid) back(pid); }} />
+        onClose={() => { const pid = askComplete; setAskComplete(null); toast.success(t('manualClose.saved')); if (pid) back(); }} />
     </div>
   );
 }

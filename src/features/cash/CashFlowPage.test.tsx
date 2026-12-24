@@ -519,6 +519,8 @@ describe('CashFlowPage', () => {
    * «←» goes back to the door he came IN by. Two doors reach this screen — the home strip and the
    * Профіль row — and always landing on the dashboard is what the master hit («коли тисну назад з
    * Мої гроші я хочу повертатись в Профіль»).
+   * With history of ours «←» is the system «Назад» (useGoBack, routes/backNavigation.test.tsx); these open the
+   * screen cold, so the door — or Профіль — is the fallback, replacing this screen.
    */
   it('goes back to the door it was opened from', async () => {
     vi.mocked(cashApi.flow).mockResolvedValue(flow());
@@ -526,7 +528,7 @@ describe('CashFlowPage', () => {
     renderPage({ from: '/profile' });
     fireEvent.click(await screen.findByRole('button', { name: 'Назад' }));
 
-    expect(navigateMock).toHaveBeenCalledWith('/profile');
+    expect(navigateMock).toHaveBeenCalledWith('/profile', { replace: true });
   });
 
   it('goes back to the dashboard when that is where it came from', async () => {
@@ -535,7 +537,7 @@ describe('CashFlowPage', () => {
     renderPage({ from: '/' });
     fireEvent.click(await screen.findByRole('button', { name: 'Назад' }));
 
-    expect(navigateMock).toHaveBeenCalledWith('/');
+    expect(navigateMock).toHaveBeenCalledWith('/', { replace: true });
   });
 
   /** A reload carries no state — and «Мої гроші» is his own section, so Профіль is where it lands. */
@@ -545,7 +547,7 @@ describe('CashFlowPage', () => {
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Назад' }));
 
-    expect(navigateMock).toHaveBeenCalledWith('/profile');
+    expect(navigateMock).toHaveBeenCalledWith('/profile', { replace: true });
   });
 
   /**

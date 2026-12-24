@@ -1,6 +1,7 @@
+import { useGoBack } from '@/hooks/useGoBack.ts';
 import { useEffect, useRef, useState } from 'react';
 import { useProject } from '@/features/projects/useProjects.ts';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { assistantApi } from '@/api/assistant.ts';
 import { ASSISTANT_SUMMARY_KEY } from './assistantKeys.ts';
@@ -50,6 +51,11 @@ export function AssistantPage() {
     // Another request is reading the words (a double tap, a second tab): look again until it is done.
     refetchInterval: (q) => (q.state.data?.busy ? 2000 : false),
   });
+  // How this run was opened (`state.entry`): 'new' — just made from the home screen, 'object' — started in an
+  // object (or its sketch), 'resume' — «Продовжити»; nothing (a link, a reload without it) — back or the fallback.
+  const entry = (useLocation().state as { entry?: 'new' | 'object' | 'resume' } | null)?.entry;
+  const runObject = run.data?.projectId ?? projectId;
+  const goBack = useGoBack(runObject ? routes.project(runObject) : routes.home);
 
   useEffect(() => {
     if (!sessionId) track('assistant_opened', { entry: projectId ? 'object' : 'new_object' });
@@ -58,7 +64,9 @@ export function AssistantPage() {
   const show = (view: AssistantView) => {
     qc.setQueryData(runKey(view.id), view);
     void qc.invalidateQueries({ queryKey: ASSISTANT_OPEN_KEY });
-    if (view.id !== sessionId) void navigate(routes.assistantRun(view.id), { replace: true });
+    if (view.id !== sessionId) {
+      void navigate(routes.assistantRun(view.id), { replace: true, state: { entry: projectId ? 'object' : 'new' } });
+    }
   };
 
   /**
@@ -177,11 +185,19 @@ ${text}`;
   }
 
   const view = run.data;
-  const toObject = () => {
-    if (view?.projectId) void navigate(routes.project(view.projectId));
-    else if (projectId) void navigate(routes.project(projectId));
-    else void navigate(routes.newObject);
+  /**
+   * «←» from «Ціна» (owner, 2026-12-25): a run just made from the home screen → its new object, REPLACING the run
+   * (the system «Назад» then goes home, never back into it); started in the object or opened with «Продовжити» →
+   * back where he came from. «До обʼєкта» on «Готово» the same, except that «Продовжити» lands on the object too.
+   */
+  const leave = (toObjectAlways: boolean) => {
+    if (view?.projectId && (entry === 'new' || (toObjectAlways && entry !== 'object'))) {
+      void navigate(routes.project(view.projectId), { replace: true });
+    } else {
+      goBack();
+    }
   };
+  const toObject = () => leave(false);
   /** «Назад» through the steps (owner's fixes, 2026-12-23): Клієнту → Перевірка → Ціна → об'єкт; nothing is lost. */
   const stepBack = async (step: 'PRICE' | 'CHECK') => {
     if (!view || busy) return;
@@ -214,7 +230,7 @@ ${text}`;
         onExample={!sessionId && !projectId && summary.data?.triedAny === false ? () => void example() : undefined}
         onRetry={retry}
         onChoose={choose}
-        onPickProject={(id) => void navigate(`${routes.assistant}?project=${id}${params.get('mode') === 'text' ? '&mode=text' : ''}`)}
+        onPickProject={(id) => void navigate(`${routes.assistant}?project=${id}${params.get('mode') === 'text' ? '&mode=text' : ''}`, { replace: true })}
         onBack={toObject}
       />
     );
@@ -225,7 +241,7 @@ ${text}`;
   } else if (view.step === 'SEND') {
     screen = <SendStep view={view} onSent={show} onBack={() => back()} />;
   } else {
-    screen = <DoneStep view={view} />;
+    screen = <DoneStep view={view} onToObject={() => leave(true)} />;
   }
 
   return (

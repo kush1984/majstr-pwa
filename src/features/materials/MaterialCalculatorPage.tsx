@@ -1,3 +1,4 @@
+import { useGoBack } from '@/hooks/useGoBack.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -303,6 +304,7 @@ function badQuantity(raw: string): boolean {
 export function MaterialCalculatorPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
+  const goBack = useGoBack(routes.estimate(id));
   const { t } = useTranslation();
   const qc = useQueryClient();
   const objectId = useEstimate(id).data?.projectId;
@@ -649,7 +651,7 @@ export function MaterialCalculatorPage() {
         <div className="mb-4 flex items-center gap-3">
           <button
             type="button"
-            onClick={() => navigate(routes.estimate(id))}
+            onClick={goBack}
             aria-label={t('common.back')}
             className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-surface-sunken text-lg text-primary"
           >
